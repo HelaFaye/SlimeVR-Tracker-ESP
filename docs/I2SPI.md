@@ -681,6 +681,7 @@ A node implementation conforms when:
 | N7 | I2C channels hold SCL low when disarmed | 4.2 | sim: identical I2C sensors; hardware: scope |
 | N8 | Discards non-3-byte frames and unknown opcodes | 6.1 | node firmware review; `compile-check.sh` builds every variant |
 | N9 | Pin map matches the node firmware's ports | 4.4 | `gen/check_node_pins.py` (hardware repo) |
+| N10 | Fan-hub selector advertises READY support and samples the live PA3 level into status bit 4 | 7.1 | `compile-check.sh`; fan-hub I2SPI qtest required |
 
 The simulator's node model is an **independent** implementation of this spec, not the node
 firmware. That is what catches a host and a node disagreeing about the wire format. It is
@@ -701,7 +702,6 @@ need the firmware and hardware themselves.
 | H8 | Chain address from the shared constant, whitelisted | 5.1 | `sim/check_board_config.py` |
 | H9 | Generated sensor descriptors type-check | — | `sim/check_desc_list.py` |
 | H10 | Puts every present node in software mode when there is no strobe | 9.1 | sim: software CS |
-| N10 | Fan-hub selector advertises READY support and samples the live PA3 level into status bit 4 | 7.1 | `compile-check.sh`; fan-hub I2SPI qtest required |
 
 Run everything with `./VERIFY.sh`; CI runs it on every pull request. The firmware as a
 whole, in nine configurations and faults against emulated nodes and IMUs, is checked in
