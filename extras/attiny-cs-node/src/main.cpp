@@ -103,6 +103,16 @@ using namespace SlimeVR::ATTinyCS;
 #error "I2C_CHANNELS requires -DEXTERNAL_CS_GATE (an AND gate per I2C channel)"
 #endif
 
+#if defined(FAN_HUB_SELECTOR) && defined(EXTERNAL_CS_GATE)
+#error "FAN_HUB_SELECTOR requires the ATtiny412 CCL reference pin map"
+#endif
+#if defined(FAN_HUB_SELECTOR) && NUM_CHANNELS != 1
+#error "FAN_HUB_SELECTOR is a one-channel fan-hub selector"
+#endif
+#if defined(FAN_HUB_SELECTOR) && I2C_CHANNELS != 0
+#error "FAN_HUB_SELECTOR gates one SPI target, not an I2C sensor channel"
+#endif
+
 constexpr bool channelIsI2C(uint8_t channel) { return (I2C_CHANNELS >> channel) & 1; }
 
 // The chain address comes from ATTinyCSProtocol.h, shared with the tracker. Override
@@ -119,7 +129,11 @@ constexpr bool channelIsI2C(uint8_t channel) { return (I2C_CHANNELS >> channel) 
 #ifndef EXTERNAL_CS_GATE
 constexpr uint8_t PinStrobe = PIN_PA6;
 constexpr uint8_t PinChipSelect = PIN_PA7;
+#ifdef FAN_HUB_SELECTOR
+constexpr uint8_t PinSpiReady = PIN_PA3;  // local READY input from the fan-hub ESP32-S3
+#else
 constexpr uint8_t PinSensorPower = PIN_PA3;  // gate of the VCC pass MOSFET
+#endif
 #endif
 
 #ifdef EXTERNAL_CS_GATE
@@ -160,11 +174,14 @@ bool armed = false;
 uint8_t armedChannel = 0;
 bool answersRead = false;
 CsMode csMode = CsMode::Strobe;
+#ifndef FAN_HUB_SELECTOR
 bool sensorPowered = SensorPowerDefaultOn;
 bool sensorHeldInReset = false;
+#endif
 
 uint8_t identity[IdentityLength];
 
+#ifndef FAN_HUB_SELECTOR
 /// Drives the P-channel pass MOSFET gating the sensor's 3V3.
 ///
 /// P-channel high-side: gate LOW turns the FET ON. Inverted deliberately - if the
@@ -173,6 +190,7 @@ uint8_t identity[IdentityLength];
 /// sensor is the safe direction: an unpowered IMU cannot drive MISO and cannot fight
 /// the bus.
 void applySensorPower() { nodeWrite(PinSensorPower, sensorPowered ? LOW : HIGH); }
+#endif
 
 void updateIdentity() {
 	uint8_t status = 0;
@@ -182,12 +200,17 @@ void updateIdentity() {
 	if (csMode == CsMode::Strobe) {
 		status |= StatusStrobeMode;
 	}
+#ifndef FAN_HUB_SELECTOR
 	if (sensorPowered) {
 		status |= StatusSensorPowered;
 	}
 	if (sensorHeldInReset) {
 		status |= StatusSensorHeldInReset;
 	}
+#else
+	// Fan hubs power their ESP32-S3 locally; this selector does not gate a sensor rail.
+	status |= StatusSpiReadySupported;
+#endif
 
 	identity[0] = IdentityMagic;
 	identity[1] = ProtocolVersion;
@@ -306,8 +329,10 @@ void handleFrame(uint8_t opcode, uint8_t target, uint8_t value) {
 			break;
 
 		case Command::PowerAll:
+#ifndef FAN_HUB_SELECTOR
 			sensorPowered = value != 0;
 			applySensorPower();
+#endif
 			break;
 
 		case Command::ResetAll:
@@ -315,9 +340,11 @@ void handleFrame(uint8_t opcode, uint8_t target, uint8_t value) {
 			armedChannel = 0;
 			answersRead = false;
 			csMode = CsMode::Strobe;
+#ifndef FAN_HUB_SELECTOR
 			sensorPowered = SensorPowerDefaultOn;
 			sensorHeldInReset = false;
 			applySensorPower();
+#endif
 			applyArmedState();
 			break;
 
@@ -346,14 +373,17 @@ void handleFrame(uint8_t opcode, uint8_t target, uint8_t value) {
 			break;
 
 		case Command::SetSensorPower:
+#ifndef FAN_HUB_SELECTOR
 			if (!forUs) {
 				return;
 			}
 			sensorPowered = value != 0;
 			applySensorPower();
+#endif
 			break;
 
 		case Command::SetSensorReset:
+#ifndef FAN_HUB_SELECTOR
 			// Cutting the rail is this board's reset: stronger than the sensor's own,
 			// and it costs no extra pin.
 			if (!forUs) {
@@ -362,6 +392,7 @@ void handleFrame(uint8_t opcode, uint8_t target, uint8_t value) {
 			sensorHeldInReset = value != 0;
 			sensorPowered = !sensorHeldInReset;
 			applySensorPower();
+#endif
 			break;
 
 		case Command::Identify:
@@ -398,7 +429,22 @@ void onRequest() {
 	if (!answersRead) {
 		return;
 	}
+#ifdef FAN_HUB_SELECTOR
+	// READY is asynchronous to I2C command reception, so sample PA3 when the host
+	// actually requests the identity block rather than caching it in updateIdentity().
+	uint8_t response[IdentityLength];
+	for (uint8_t i = 0; i < IdentityLength; i++) {
+		response[i] = identity[i];
+	}
+	if (digitalRead(PinSpiReady) == HIGH) {
+		response[3] |= StatusSpiTransactionReady;
+	} else {
+		response[3] &= static_cast<uint8_t>(~StatusSpiTransactionReady);
+	}
+	Wire.write(response, IdentityLength);
+#else
 	Wire.write(identity, IdentityLength);
+#endif
 }
 
 }  // namespace
@@ -423,11 +469,17 @@ void setup() {
 	pinMode(PinStrobe, INPUT);
 #endif
 
+#ifdef FAN_HUB_SELECTOR
+	// PA3 is a READY input in this build. The selector board provides an external
+	// pull-down so an unpowered/reset S3 is reported as not-ready.
+	pinMode(PinSpiReady, INPUT);
+#else
 	// Gate high = FET off = sensor unpowered. Set before the pin becomes an output so
 	// there is no glimpse of an enabled rail.
 	nodeWrite(PinSensorPower, HIGH);
 	pinMode(PinSensorPower, OUTPUT);
 	applySensorPower();
+#endif
 
 	setupStrobePassthrough();
 	updateIdentity();

@@ -235,6 +235,12 @@ SCL_sensor = CHAIN_SCL AND ARMED   74LVC1G08 (SOT-353)
 - The gated rail **SHOULD** have local bulk capacitance (1 µF reference), which sets the
   ramp the host's settle delay waits for.
 
+**Fan-hub selector exception.** A fan-hub selector does not gate a remote sensor's supply:
+the fan hub has its own local power tree. Its dedicated `FAN_HUB_SELECTOR` build uses PA3
+as `SPI_READY` instead of driving a sensor-power FET. It ignores `POWER_ALL`,
+`SET_SENSOR_POWER` and `SET_SENSOR_RESET`; generic sensor-node builds retain the
+sensor-power behavior above. The fan-hub selector's status bits 2 and 3 remain clear.
+
 ### 4.4 Reference node (ATtiny412, SOIC-8)
 
 The pin map is **not** a free choice. On an 8-pin tinyAVR, PA4/PA5 do not exist, so
@@ -250,7 +256,7 @@ no alternate position, so SDA/SCL are fixed at PA1/PA2 (DS40001911B, Table 5-1).
 | 4 | PA1 | CHAIN_SDA | TWI0 SDA. No pull-up on the node |
 | 5 | PA2 | CHAIN_SCL | TWI0 SCL. No pull-up on the node |
 | 6 | PA0 | UPDI | 4.7 kΩ to VBUS, test pad |
-| 7 | PA3 | SENSOR_PWR_G | Pass-FET gate; 100 kΩ pull-up to VBUS |
+| 7 | PA3 | SENSOR_PWR_G / SPI_READY | Generic sensor node: pass-FET gate; fan-hub selector: READY input with hardware pull-down, no pass FET |
 | 8 | GND | GND | |
 
 Pin numbers are checked against KiCad's symbol, and the board's wiring against the node
@@ -418,7 +424,40 @@ is already armed (§9.3).
 | 0 | Magic | `0x5C` (`IdentityMagic`). Distinguishes a node from anything else at the address |
 | 1 | Protocol version | `0x03` |
 | 2 | Node id | As compiled into this node |
-| 3 | Status | bit 0 armed, bit 1 strobe mode, bit 2 sensor powered, bit 3 held in reset |
+| 3 | Status | bit 0 armed, bit 1 strobe mode, bit 2 sensor powered, bit 3 held in reset; optional fan-hub readiness bits 4–5 (§7.1) |
+
+### 7.1 Fan-hub transaction-readiness extension
+
+The fan-hub selector profile optionally assigns two previously unused bits in identity
+status byte 3. The identity block remains exactly four bytes and the I2SPI v3 three-byte
+command frame is unchanged.
+
+| Bit | Name | Meaning |
+|---:|---|---|
+| 4 | `SPI_TRANSACTION_READY` | The fan-hub S3 has exactly one complete 64-byte SPI-slave transaction descriptor queued; the next SPI transaction may be clocked |
+| 5 | `SPI_READY_SUPPORTED` | This node implements the fan-hub READY input/status extension |
+
+A fan-hub selector **MUST** set bit 5. It **MUST** sample its local `SPI_READY` input when
+servicing each identity read and set or clear bit 4 from the live pin level; it **MUST NOT**
+cache bit 4 only when processing I2C command frames because the S3 changes READY
+asynchronously. The reference fan-hub selector uses ATtiny412 PA3 as this input. A
+hardware pull-down **MUST** keep it low while the S3 is reset or unpowered.
+
+The READY bit is a one-transaction queue handshake, not a fan-running indication or a
+permission to pipeline arbitrary SPI frames. With no application request outstanding, a
+high bit allows the router to send one 64-byte request. After the request, the router waits
+until READY is high again before sending the separate zero-filled response poll. After
+that response transfer, it waits for READY to return high before sending the next request.
+The router's application state determines which phase the next queued descriptor serves.
+
+Generic sensor selector nodes **MUST** leave bits 4 and 5 clear. A fan-hub router **MUST**
+check bit 5 during discovery and **MUST NOT** rely on bit 4 from a node that does not
+advertise support. The status read does not change the armed target; CS_STROBE remains
+HIGH throughout I2C status reads.
+
+This profile reuses a local PCB trace from the ESP32-S3 to selector PA3. It does not add a
+conductor to the standard eight-wire I2SPI cable. See the fan-hub firmware integration
+notes for the full request/poll state machine.
 
 - A node **MUST** return its compiled-in id in byte 2, **not** an echo of the target. That is
   what makes a mis-flashed node detectable.
@@ -446,7 +485,8 @@ Before enabling its I2C slave, a node **MUST** be in:
 ### 8.2 State variables
 
 `armed` (bool), `armedChannel`, `csMode`, `sensorPowered`, `sensorHeldInReset`,
-`answersRead`. Status byte bits are derived from these after every frame.
+`answersRead`. Generic-node status bits are derived from these after every frame. The fan-hub
+selector's bit 4 is sampled live from PA3 at read time; bit 5 is its static support flag.
 
 ### 8.3 Rules
 
@@ -617,6 +657,10 @@ A host **MAY** run several chains, on separate pins or sharing one I2C bus.
 
 - Old nodes ignore unknown opcodes (§6.1), so adding a command needs no version bump
   unless hosts depend on it. If they do, bump the version.
+- The optional fan-hub readiness extension (§7.1) uses previously unused bits in the
+  existing status byte; it does not change frame length, identity length or the meaning of
+  existing fields, so it does not increment v3. A host that requires this extension must
+  check `SPI_READY_SUPPORTED`; it must not infer support from a permanently low READY bit.
 
 ---
 
@@ -657,6 +701,7 @@ need the firmware and hardware themselves.
 | H8 | Chain address from the shared constant, whitelisted | 5.1 | `sim/check_board_config.py` |
 | H9 | Generated sensor descriptors type-check | — | `sim/check_desc_list.py` |
 | H10 | Puts every present node in software mode when there is no strobe | 9.1 | sim: software CS |
+| N10 | Fan-hub selector advertises READY support and samples the live PA3 level into status bit 4 | 7.1 | `compile-check.sh`; fan-hub I2SPI qtest required |
 
 Run everything with `./VERIFY.sh`; CI runs it on every pull request. The firmware as a
 whole, in nine configurations and faults against emulated nodes and IMUs, is checked in
