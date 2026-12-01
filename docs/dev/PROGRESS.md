@@ -4,6 +4,50 @@ Newest first. Each entry says what changed, what was verified, and what is still
 
 ---
 
+## 2026-11-30 — Fan-hub selector READY extension (draft)
+
+**Draft PR:** [#5 — Add ATtiny412 fan-hub READY selector variant](https://github.com/HelaFaye/SlimeVR-Tracker-ESP/pull/5)  
+**Branch:** `wip/fan-hub-selector-ready`  
+**Latest implementation commit:** `0f31b3297d29d8f701e8e23260a90e435911514f`
+
+A dedicated `FAN_HUB_SELECTOR` build profile reuses the I2SPI v3 external ATtiny412
+selector while repurposing PA3 (SOIC-8 pin 7) from the generic sensor-power FET function
+to a live READY input from a locally powered fan-hub ESP32-S3.
+
+- Status bit 5 advertises `SPI_READY_SUPPORTED`; status bit 4 samples the PA3 level on each
+  identity read. The four-byte identity block and three-byte I2SPI command frame are unchanged.
+- The fan-hub build does not drive the generic PA3 sensor-power FET and does not treat
+  `POWER_ALL`, `SET_SENSOR_POWER` or `SET_SENSOR_RESET` as remote fan-hub power control.
+  Generic sensor-node builds retain their original sensor-power behavior.
+- Compile-time guards restrict this profile to the one-channel ATtiny412 CCL pin map.
+  The AVR syntax-check matrix now contains valid fan-hub builds and invalid profile tests.
+- The README and `docs/I2SPI.md` describe the fan-hub selector profile and its fail-low
+  pull-down requirement. Do not fit the generic PA3 pass-FET circuit on this selector.
+
+### CI and corrections
+
+- PR run [#18](https://github.com/HelaFaye/SlimeVR-Tracker-ESP/actions/runs/46562413066):
+  the PlatformIO build matrix and QEMU regression passed. `VERIFY.sh` failed because the
+  new tree entry accidentally lost the executable mode on `compile-check.sh`; the pinned
+  format job also caught the new long comment in `ATTinyCSProtocol.h`.
+- Commit `0f31b329` restores mode `100755` and shortens the comment. PR run
+  [#19](https://github.com/HelaFaye/SlimeVR-Tracker-ESP/actions/runs/46565424559) is the
+  post-fix CI run and was queued/in progress at this progress update.
+- Companion QEMU model patch 0031 is in
+  [qemu_esp32 commit dcb8ace](https://github.com/HelaFaye/qemu_esp32/commit/dcb8ace2f4d570879ee8cf1c91d59affb2797a5c).
+  QEMU patch CI [#71](https://github.com/HelaFaye/qemu_esp32/actions/runs/46562859665)
+  passed, including the new fan-hub READY qtest.
+
+### Not verified
+
+The draft is not merged. No selector board, carrier, pull-down value, READY trace, SuperMini
+GPIO or physical TWI callback timing has been bench-validated. The fan-array S3 GPIO remains
+unassigned pending exact SuperMini revision identification and continuity checks. The
+QEMU test manually drives READY; it is not a measurement of an ESP32-S3 transaction queue.
+The Router's capability check and full request/poll exchange are not implemented here.
+
+---
+
 ## 2026-10-13d — Mag axis mapping, pull-up sizing, C5 hub probe, upstream drafts
 
 - **Magnetometer axis mapping.** `"mag": {"axes": "+Y-X+Z"}` maps a mag's axes into the IMU
