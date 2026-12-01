@@ -108,9 +108,10 @@ constexpr uint8_t StatusStrobeMode = 1 << 1;
 constexpr uint8_t StatusSensorPowered = 1 << 2;
 constexpr uint8_t StatusSensorHeldInReset = 1 << 3;
 
-/// Optional fan-hub selector status extension; generic sensor nodes leave both bits clear.
-/// Bit 4 is sampled from the local SPI_READY input on every identity read.
-/// Bit 5 advertises that bit 4 is implemented by this node.
+/// Optional status extension for fan-hub selectors.
+/// Generic sensor nodes leave both bits clear.
+/// Bit 4 samples the local SPI_READY input on every identity read.
+/// Bit 5 advertises support for bit 4.
 constexpr uint8_t StatusSpiTransactionReady = 1 << 4;
 constexpr uint8_t StatusSpiReadySupported = 1 << 5;
 
