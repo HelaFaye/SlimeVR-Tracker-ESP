@@ -21,7 +21,8 @@ Its entire job is to own that IMU's `CS` line.
 
 ```sh
 cd extras/attiny-cs-node
-pio run -e node1 -t upload   # then node2 on the next board, and so on
+pio run -e node1 -t upload          # generic sensor selector
+pio run -e fan_hub_node1 -t upload  # fan-hub selector; change NODE_ID for each hub
 ```
 
 The node id is baked into the image (`-DNODE_ID=n`). This keeps the node board free of
@@ -36,7 +37,7 @@ boot and logs an error when a node answering at one address reports a different 
 | PA0 | UPDI (programming) |
 | PA1 | SDA — cable pin 7 |
 | PA2 | SCL — cable pin 8 |
-| PA3 | Optional sensor reset / power gate |
+| PA3 | Generic sensor build: sensor reset / power gate; fan-hub build: SPI_READY input from the ESP32-S3 |
 | PA6 | CS_STROBE in — cable pin 6 |
 | PA7 | CS out — to the IMU |
 
@@ -46,6 +47,28 @@ the strobe reaches the LUT through the event system from PA6.
 
 `SCK`, `MOSI` and `MISO` do not touch the ATtiny. They run from the cable straight to the
 IMU. A hung node can fail to select; it cannot corrupt SPI data.
+
+## Fan-hub selector build
+
+`FAN_HUB_SELECTOR` is a separate ATtiny412 build profile for selecting an ESP32-S3 fan
+hub as one SPI target. It keeps PA1/PA2 for the I2SPI control plane, PA6 for CS_STROBE,
+and PA7 for the hardware-gated chip-select. PA3 becomes a **sampled READY input** from the
+fan-hub S3.
+
+Unlike a generic remote-sensor node, this selector has no sensor-power pass FET: the fan
+hub and its fan supply are powered and supervised locally. The fan-hub build therefore
+does not implement `POWER_ALL`, `SET_SENSOR_POWER` or `SET_SENSOR_RESET`; status bits 2
+and 3 remain clear. The fan-hub selector advertises readiness support in status bit 5 and
+samples PA3 into status bit 4 each time the host reads its four-byte identity block.
+
+The selector board must provide a hardware pull-down on PA3 so READY is low while the S3
+is reset or unpowered. Do not fit the generic sensor-node PA3 pass-FET circuit on this
+variant. The S3 must drive READY high only after its next complete 64-byte SPI transaction
+has been queued successfully.
+
+This does not change the RJ45 cable. It adds one local board-to-board trace between the
+fan-hub S3 and its selector. The exact S3 GPIO is selected only after the actual SuperMini
+revision has been identified and its pads continuity-checked.
 
 ## How arming works
 

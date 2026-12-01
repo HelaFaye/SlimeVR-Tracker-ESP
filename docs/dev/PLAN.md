@@ -2,7 +2,7 @@
 
 Status: in progress
 Owner: (you)
-Last updated: 2026-09-01
+Last updated: 2026-11-30
 
 ## Goal
 
@@ -72,8 +72,9 @@ see `HARDWARE-RJ45-SPI-BUS.md`.
       `SPIImpl` but routes assert/deassert through the bus.
 - [x] Wire both into `SensorInterfaceManager` + an `ATTINY_CS(...)` descriptor macro.
 - [x] JSON schema + generator support for `"cs": { "type": "attiny", ... }`.
-- [x] ATtiny node firmware (`extras/attiny-cs-node/`).
-- [ ] Bench bring-up: one node, then three, then a full 6-node chain.
+- [x] Generic ATtiny node firmware (`extras/attiny-cs-node/`).
+- [ ] Dedicated `FAN_HUB_SELECTOR` profile: PA3 is a live-sampled local SPI_READY input; identity status bits 4/5 advertise and report queue readiness; generic sensor-power behavior is excluded. Implemented on draft [PR #5](https://github.com/HelaFaye/SlimeVR-Tracker-ESP/pull/5); PR CI re-run is pending after correcting executable mode/formatting.
+- [ ] Bench bring-up: one generic node, then three, then a full 6-node sensor chain; separately verify the fan-hub selector and local READY trace.
 - [ ] Hot-plug / absent-node behaviour (currently: node absent → sensor reports as
       not present, which is the same path as a dead I2C sensor).
 
@@ -86,22 +87,24 @@ see `HARDWARE-RJ45-SPI-BUS.md`.
       `PIN_IMU_SDA`/`SCL`/`INT` from `-D` flags, which is already flagged FIXME upstream).
 - [ ] Server-side: sensor position assignment for >2 sensors on one tracker.
 
-## Verification gap (read this before trusting the diff)
+## Historical verification gap (initial implementation pass, 2026-09-01)
 
-This sandbox has no PlatformIO toolchain and no network route to
-`dl.registry.platformio.org` / `dl.espressif.com`, so **nothing here has been compiled.**
-The C++ is written against the interfaces as they exist in this tree, and every call site
-was checked by hand, but treat the first `pio run` as the real review. Likely first-build
-friction points, in rough order of probability:
+This paragraph records the initial 2026-09-01 implementation environment, not the current
+verification state. Later CI has built the board matrix and QEMU firmware. For the
+fan-hub selector branch, the ESP32-S3 firmware build and QEMU regression passed in PR run
+#18; its VERIFY/format failures were traced to an executable-bit loss on
+`compile-check.sh` and a formatting issue in the new status-bit comment. Both are
+corrected in commit `0f31b329`; PR run #19 is the post-fix verification run. No physical
+hardware validation is claimed.
 
-1. `SPISettings` field names (`_clock`, `_bitOrder`, `_dataMode`) are already used by
-   `SPIImpl`'s logging on both cores, so they should be fine — but they are private in
-   some Arduino cores and the existing code only compiles because of core-specific
-   `friend`/public declarations. If it breaks, it breaks in code that predates this work.
-2. `SPIClass::begin(sck, miso, mosi, ss)` exists on ESP32 cores; ESP8266's `SPIClass`
-   takes no arguments. Guarded with `#ifdef ESP32`, but the guard is untested.
-3. The pioarduino platform pin defines for C5 (`SDA`, `SCL`, `LED_BUILTIN`) may differ
-   from what `board-defaults.json` assumes.
+The original first-build friction points, in rough order of probability, were:
+
+1. `SPISettings` field names (`_clock`, `_bitOrder`, `_dataMode`) may be private in some
+   Arduino cores; if this breaks, it is in code that predates the initial I2SPI work.
+2. `SPIClass::begin(sck, miso, mosi, ss)` is ESP32-specific; the ESP8266 path remains
+   guarded separately.
+3. The pioarduino C5 variant's `SDA`, `SCL` and `LED_BUILTIN` definitions require the
+   relevant board build and hardware verification.
 
 ## Open questions
 
@@ -114,6 +117,12 @@ friction points, in rough order of probability:
 - **Whether to move to a single-address protocol (v2).** Would widen the node MCU list to
   any part with a plain I2C slave. See `HARDWARE-RJ45-SPI-BUS.md`.
 - **Whether the node needs an MCU at all**, versus a PCF8574 plus the OR gate. Same doc.
+- ~~Whether the fan-hub READY indication needs an extra I2SPI cable conductor or an
+  integrated S3 selector.~~ **Settled for V1:** a dedicated external ATtiny412 selector
+  reads a local S3-to-PA3 READY trace and reports status bits 4/5 in the existing four-byte
+  identity block. No RJ45 conductor or frame-length change; see
+  [fan-array selector PR #5](https://github.com/HelaFaye/SlimeVR-Tracker-ESP/pull/5)
+  and the fan-array project's `docs/I2SPI_INTEGRATION.md`.
 
 ## Out of scope for now
 
