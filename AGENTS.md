@@ -67,7 +67,7 @@ Applies to forks and to copied/vendored code, submodules, patches, generated cod
 
 This fork adds ESP32-C5 support and I2SPI remote sensor chaining to SlimeVR tracker firmware. Its protocol and hardware dependencies span `SlimeVR-Tracker-ESP-Hardware` and `SlimeVR-Server`.
 
-- Start with `docs/dev/PLAN.md`, `PROGRESS.md`, `DECISIONS.md`, the I2SPI specification, and `./VERIFY.sh`. These documents are the engineering record; update plan/progress/handoff notes as work lands and at the end of each session.
+- Start with `docs/dev/PLAN.md`, `docs/dev/PROGRESS.md`, `docs/dev/DECISIONS.md`, the I2SPI specification, and root `VERIFY.sh`. These documents are the engineering record; update plan/progress/handoff notes as work lands and at the end of each session.
 - Keep board defaults, JSON schema, PlatformIO environments, generated configuration, firmware, ATtiny node firmware, and `sim/` behavior consistent. Add a regression check when a new board, pin, sensor, or configuration form is introduced.
 - Use `qemu_esp32` for ESP32-S3/C5 firmware boot, peripheral, and integration checks when the target/peripherals are modeled. Prefer its real-firmware CI path over a host-only approximation for firmware behavior. Use actual boards for sensor accuracy, radio performance, cable integrity, voltage, power, and timing that QEMU does not model.
 - Keep I2SPI electrical limits, cable assumptions, bus rates, and sensor throughput traceable to datasheets or measurements. Do not promote estimates or simulation output into hardware facts.
