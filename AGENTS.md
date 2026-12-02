@@ -74,5 +74,6 @@ This fork adds ESP32-C5 support and I2SPI remote sensor chaining to SlimeVR trac
 - Coordinate cross-repository protocol or board changes with the paired hardware and server repositories; update all affected specifications and verification matrices in the same workstream.
 
 ## Upstream/dependency scope
+Verified GitHub fork metadata: parent/source repository is `SlimeVR/SlimeVR-Tracker-ESP`.
 
 This firmware fork shares board/protocol contracts with HelaFaye/SlimeVR-Tracker-ESP-Hardware and HelaFaye/SlimeVR-Server, and depends on ESP-IDF/PlatformIO. Review SlimeVR upstream and SDK/dependency changes separately.
