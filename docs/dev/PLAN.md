@@ -1,8 +1,8 @@
 # Plan: ESP32-C5 support + remote SPI sensors over RJ45 with ATtiny chip-select nodes
 
-Status: in progress
+Status: in progress (firmware, simulation and emulation done; hardware bring-up next)
 Owner: (you)
-Last updated: 2026-09-01
+Last updated: 2026-12-14
 
 ## Goal
 
@@ -43,8 +43,10 @@ see `HARDWARE-RJ45-SPI-BUS.md`.
 - [x] `[env:BOARD_ESP32C5_DEVKITC1]` in `platformio.ini` on the pioarduino platform.
 - [x] `ESP32C5` guard arms in `lib/i2cscan/i2cscan.cpp` (port array + exclusions).
 - [x] `board-defaults.json` entry + `board-defaults.schema.json` enum entry.
-- [ ] Verify a real build (needs network access to the pioarduino platform — not
-      possible in this sandbox, see "Verification gap" below).
+- [x] Verify a real build. All three C5 envs build (2026-10-13, pioarduino
+      `55.03.312-1`); CI builds every env.
+- [x] Board ids moved to 29-31 after upstream took 28 (DEC-018; provisional until
+      upstream assigns them).
 - [ ] Bench-check: LED pin, ADC pin for battery, USB-CDC serial behaviour.
 - [x] Band mode must be set explicitly on the C5 (AUTO faults at radio start).
       `WIFI_TRACKER_BAND_MODE` added, defaulting to 2.4 GHz. See DEC-002 amendment.
@@ -65,7 +67,7 @@ see `HARDWARE-RJ45-SPI-BUS.md`.
 
 ### Phase 3 — ATtiny remote chip select
 
-- [x] Protocol spec (`ATTINY-CS-PROTOCOL.md`).
+- [x] Protocol spec, now v3 (`docs/I2SPI.md`; DEC-015, DEC-016).
 - [x] `ATTinyCSBus` — owns the I2C side, tracks which node is currently selected,
       and skips redundant selects.
 - [x] `ATTinyCSPinInterface` — a `PinInterface` that looks like a normal CS pin to
@@ -73,35 +75,80 @@ see `HARDWARE-RJ45-SPI-BUS.md`.
 - [x] Wire both into `SensorInterfaceManager` + an `ATTINY_CS(...)` descriptor macro.
 - [x] JSON schema + generator support for `"cs": { "type": "attiny", ... }`.
 - [x] ATtiny node firmware (`extras/attiny-cs-node/`).
-- [ ] Bench bring-up: one node, then three, then a full 6-node chain.
-- [ ] Hot-plug / absent-node behaviour (currently: node absent → sensor reports as
-      not present, which is the same path as a dead I2C sensor).
+- [ ] Bench bring-up: one node, then three, then a full 6-node chain. (Phase 5.)
+- [x] Host simulation (`sim/`, 64 checks) and the firmware against emulated nodes and
+      ICM-45686s in QEMU (`qemu/s3.sh`: nine configurations and faults). Found and fixed
+      the software-CS bug (`8448d16`).
+- [x] Absent-node behaviour: the node's sensors report absent and the rest of the chain
+      works (sim and QEMU). Hot-plug after boot is still untested and unsupported:
+      nodes are only probed at bring-up.
 
 ### Phase 4 — Integration and polish
 
-- [ ] A `BOARD_ESP32C5_RJ45_HUB` board default that ships the 6-sensor chain config.
-- [ ] Raise `MAX_SENSORS_COUNT` handling for chains (glove already uses 10, so the
-      machinery works; the schema's `maxItems: 2` is the blocker — raised to 8).
-- [ ] Serial `CONFIG` command output for remote nodes (currently prints
-      `PIN_IMU_SDA`/`SCL`/`INT` from `-D` flags, which is already flagged FIXME upstream).
-- [ ] Server-side: sensor position assignment for >2 sensors on one tracker.
+- [x] Board defaults: `BOARD_ESP32C5_RJ45_HUB` (four chained ICM-45686s) and
+      `BOARD_SLIMEVR_C5_CHAIN_HUB` (a local IMU plus two nodes).
+- [x] Sensors per tracker up to 255, the protocol's one-byte sensor id; past 16, sensors
+      live in PSRAM (2026-12-14). In emulation about 32 keep up at full rate
+      (`docs/I2SPI.md` §14.2).
+- [ ] Serial `CONFIG` command output for remote nodes (it still prints
+      `PIN_IMU_SDA`/`SCL`/`INT` from `-D` flags; flagged FIXME upstream).
+- [ ] Server-side: sensor position assignment for many sensors on one tracker. (Phase 7.)
+
+### Phase 5 — Hardware bring-up (next; needs the bench)
+
+Nothing in I2SPI has run on hardware. In order, per `docs/I2SPI.md` §15:
+- [ ] One node (ATtiny412, node firmware flashed) and one ICM-45686 on 30 cm of cable,
+      software CS (no strobe), then strobe mode.
+- [ ] Three nodes, then a full chain; cable length and SPI clock limits (Phase 2's
+      open item); pull-up sizing against the hardware repo's `BOARD-SPECS.md`.
+- [ ] The ~32-sensor ceiling (an emulation result) on a real ESP32-S3.
+- [ ] C5 bench items from Phase 1 (LED, battery ADC, USB-CDC, 5 GHz).
+
+### Phase 6 — Throughput
+
+Each change measured with `S3_CHECKS=scale qemu/s3.sh`, labelled as emulation, and
+confirmed on hardware once Phase 5 can.
+- [ ] More frames per FIFO visit (fewer `ARM`s per second).
+- [ ] An option for a lower output rate (102.4 Hz gyro halves the load).
+- [ ] Fusion on the second core.
+- [ ] Rerun the scale measurements with `-icount ...,sleep=off` (qemu_esp32's
+      AGENTS.md: with `sleep=on` idle virtual time follows the host clock).
+
+### Phase 7 — Server and cross-repository contracts
+
+- [ ] HelaFaye/slimevr-server: board names for ids 27-31 (its `BoardType` ends at 26).
+- [ ] A synthetic-tracker test with many sensors on one tracker (the 255 change).
+- [ ] The board-defaults schema feeds the server's firmware flasher; check the 255
+      limit and the I2SPI forms there before proposing them upstream.
+
+### Phase 8 — Fan-hub READY node variant (PR #5)
+
+- [ ] Bring the draft PR up to date with `main` and resolve its documentation conflicts.
+- [ ] A firmware-level QEMU check against qemu_esp32's READY model (its patch 0031).
+- [ ] Record the identity-status extension (bits 4-5) in the spec and the hardware repo.
+
+### Phase 9 — Upstreaming
+
+- [ ] Standalone fixes as small PRs to SlimeVR/SlimeVR-Tracker-ESP (the list in
+      `UPSTREAM-FINDINGS.md` and PROGRESS 2026-12-14), each with a QEMU check where one
+      can show the bug.
+- [ ] The drafts in `UPSTREAM-DRAFTS.md` (#465 comment; C5 coordination with
+      unlogisch04, including board ids).
 
 ## Verification gap (read this before trusting the diff)
 
-This sandbox has no PlatformIO toolchain and no network route to
-`dl.registry.platformio.org` / `dl.espressif.com`, so **nothing here has been compiled.**
-The C++ is written against the interfaces as they exist in this tree, and every call site
-was checked by hand, but treat the first `pio run` as the real review. Likely first-build
-friction points, in rough order of probability:
+What is proven, and by what:
+- **Builds:** every env in `platformio.ini`, in CI on every push to `main`.
+- **Host checks:** `VERIFY.sh`: the I2SPI chain simulation against the real host
+  sources, the magnetometer driver, board-config generation, the docs' numbers, and the
+  node firmware in every build variant (CI; skipped locally without `avr-gcc`).
+- **Emulation:** `qemu/s3.sh` (CI job `qemu-s3`): the S3 build booting, its IMUs, Wi-Fi
+  and a stand-in server, and nine I2SPI configurations and faults against emulated nodes.
+  The emulated nodes implement the spec independently; they are not the node firmware.
 
-1. `SPISettings` field names (`_clock`, `_bitOrder`, `_dataMode`) are already used by
-   `SPIImpl`'s logging on both cores, so they should be fine — but they are private in
-   some Arduino cores and the existing code only compiles because of core-specific
-   `friend`/public declarations. If it breaks, it breaks in code that predates this work.
-2. `SPIClass::begin(sck, miso, mosi, ss)` exists on ESP32 cores; ESP8266's `SPIClass`
-   takes no arguments. Guarded with `#ifdef ESP32`, but the guard is untested.
-3. The pioarduino platform pin defines for C5 (`SDA`, `SCL`, `LED_BUILTIN`) may differ
-   from what `board-defaults.json` assumes.
+Not proven anywhere: the node firmware running on an ATtiny, anything electrical (cable,
+pull-ups, signal integrity, supply), real timing and throughput, the C5 on hardware, and
+the real server with many sensors on one tracker. See Phases 5-7.
 
 ## Open questions
 
@@ -111,8 +158,8 @@ friction points, in rough order of probability:
 
 - ~~What to call the remote chip-select mechanism.~~ **Settled: I2SPI.** See DEC-013.
   Code identifiers unchanged for now; rename is mechanical whenever wanted.
-- **Whether to move to a single-address protocol (v2).** Would widen the node MCU list to
-  any part with a plain I2C slave. See `HARDWARE-RJ45-SPI-BUS.md`.
+- ~~Whether to move to a single-address protocol.~~ **Done:** v3 uses one address per
+  chain (DEC-015).
 - **Whether the node needs an MCU at all**, versus a PCF8574 plus the OR gate. Same doc.
 
 ## Out of scope for now

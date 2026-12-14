@@ -41,14 +41,20 @@ and 1,680 on one I2C bus; the SlimeVR protocol's one-byte sensor id caps a track
   48 and more drop frames. Table in `docs/I2SPI.md` §14.2. **Not verified on hardware.**
 
 **Handoff.**
-- Branch `feat/esp32c5-rj45-spi-attiny-cs` = `main` plus this entry's commit.
+- `main` = `feat/esp32c5-rj45-spi-attiny-cs`, fast-forwarded to the scale commit
+  `ba2d3e1` after CI passed on it (run 49287345002: build, format, qemu-s3, verify).
 - Upstream checked 2026-12-14: SlimeVR/SlimeVR-Tracker-ESP `main` is still `9fae27a`, the
   commit this fork is rebased on; nothing to adopt.
 - Verified this session: `VERIFY.sh` (node firmware compile skipped locally: no
   avr-gcc; CI runs it); builds of BOARD_ESP32S3_SUPERMINI, BOARD_ESP32C6DEVKITC1 and
   BOARD_SLIMEVR; `qemu/s3.sh` tracker and I2SPI checks at the new pin; the scale runs above.
-- qemu_esp32's `master` (`28de0a4`) doesn't contain patches 0031-0043 of its work branch
-  `claude/determined-cray-ubv8bw`; the pin here is that branch's #4 merge.
+- qemu_esp32: `master` and its work branch `claude/determined-cray-ubv8bw` had diverged
+  (AGENTS.md on one, patches 0031-0043 on the other). Merged as `c3b837e`, and both
+  fast-forwarded to it; `master` is the canonical branch. Its draft #3 targets `master`
+  and conflicts; its owner should update it. The pin here stays the #4 merge (`c5bcec1`,
+  patches 0001-0034), the series these results came from.
+- `docs/dev/PLAN.md` rewritten from this record (it was last updated 2026-09-01): phases
+  5-9 are the work ahead.
 - Next: confirm the ~32-sensor ceiling on an S3 with real ICM-45686s; the throughput
   options in §14.2 (lower ODR, more frames a visit, fusion on core 0, a second SPI bus);
   the real server with many sensors on one tracker; board names for 27-31 in the server
