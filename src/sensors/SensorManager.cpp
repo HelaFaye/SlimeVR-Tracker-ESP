@@ -28,6 +28,14 @@
 #include "../debugging/Benchmark.h"
 #include "SensorBuilder.h"
 
+#ifdef ESP32
+#include <esp_heap_caps.h>
+#include <sdkconfig.h>
+#ifdef CONFIG_SPIRAM
+#include <esp_psram.h>
+#endif
+#endif
+
 namespace SlimeVR::Sensors {
 
 std::array<SlimeVR::Debugging::Benchmark, 2> sensorLoopBMs{
@@ -41,10 +49,35 @@ void SensorManager::setup() {
 		m_Logger.info("MCP initialized");
 	}
 
+#if defined(ESP32) && defined(CONFIG_SPIRAM) && MAX_SENSORS_COUNT > 16
+	// Each sensor is ~2 KB in allocations under ESP-IDF's 4 KB "always internal"
+	// threshold (CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL), so a long sensor list fills
+	// internal RAM and Wi-Fi then can't start. With PSRAM, build the sensors there
+	// instead. Boards with 16 sensors or fewer are unaffected.
+	const bool sensorsInPsram = esp_psram_get_size() > 0;
+	if (sensorsInPsram) {
+		heap_caps_malloc_extmem_enable(0);
+	}
+#endif
+
 	SensorBuilder sensorBuilder = SensorBuilder(this);
 	uint8_t activeSensorCount = sensorBuilder.buildAllSensors();
 
+#if defined(ESP32) && defined(CONFIG_SPIRAM) && MAX_SENSORS_COUNT > 16
+	if (sensorsInPsram) {
+		heap_caps_malloc_extmem_enable(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL);
+	}
+#endif
+
 	m_Logger.info("%d sensor(s) configured", activeSensorCount);
+#ifdef ESP32
+	m_Logger.debug(
+		"Free heap after sensors: %u internal (largest block %u), %u PSRAM",
+		static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
+		static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)),
+		static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM))
+	);
+#endif
 	// Check and scan i2c if no sensors active
 	if (activeSensorCount == 0) {
 		m_Logger.error(

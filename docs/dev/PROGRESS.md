@@ -4,6 +4,58 @@ Newest first. Each entry says what changed, what was verified, and what is still
 
 ---
 
+## 2026-12-14 — Rebased on upstream; QEMU checks; how many sensors one tracker carries
+
+**Since 2026-10-13** (commits on `main`, which is now SlimeVR/SlimeVR-Tracker-ESP `main`
+`9fae27a` plus this fork's commits; the old `main` is kept as `old-main-2026-11`):
+
+- **Rebased onto upstream** (2026-11-17..24). Upstream took board id 28
+  (`BOARD_TTGO_TOI_PLUS`); the C5 boards moved to 29-31 (DEC-018: nothing else claims
+  them; provisional until upstream assigns them). The unused, LGPL `lib/bmi160` is gone.
+- **QEMU checks live here** (`qemu/s3.sh`, `qemu/README.md`): they clone
+  HelaFaye/qemu_esp32 at the commit in `qemu/QEMU_ESP32` and build this checkout. CI job
+  `qemu-s3`. Checks: the S3 build with two I2C ICM-45686s (rotations follow the IMUs),
+  and nine I2SPI configurations and faults.
+- **Software-CS fix** (`8448d16`): with no strobe the host never sent `SET_MODE 0`, so
+  nodes dropped every `SET_CS` and every sensor on the chain read as absent. Found in
+  QEMU; `sim/` has the scenario now; spec §9.1 step 6.
+
+**How many sensors one tracker carries** (this session). Addressing allows 240 a chain
+and 1,680 on one I2C bus; the SlimeVR protocol's one-byte sensor id caps a tracker at 255.
+
+- Changes: the board schema allows 255 sensors (was 16). Past 16 sensors on a board with
+  PSRAM, `SensorManager::setup()` builds the sensors in PSRAM
+  (`heap_caps_malloc_extmem_enable`), and it logs free internal heap and PSRAM. Boards with
+  16 or fewer are unchanged. `qemu/scale.py` lays out N sensors on full chains;
+  `qemu/check_scale.py` and `S3_CHECKS=scale` run them.
+- QEMU side (HelaFaye/qemu_esp32 #4, merged `c5bcec1`): patch 0033, a full chain of 240
+  links, with a qtest of 240 IMUs; patch 0034, a fix to the base's 0032, which had
+  inverted `SYSTEM_PLL_FREQ_SEL` and made every Arduino-ESP32 3.3 S3 app abort at boot.
+- Measured (QEMU, emulation only): one sensor object is 1,712 bytes, ~2 KB a sensor with
+  its buffers (heap logs); code grows ~540 bytes a sensor (build sizes 1,214,867 B at 16,
+  1,343,407 B at 255). Without PSRAM placement 240 sensors exhaust internal RAM and Wi-Fi
+  can't start (observed). With it, 240 and 255 (two chains) all configure, report, stream
+  and have their FIFOs read, with no chip-select fights.
+- Measured (QEMU with `-icount shift=2`, emulation only): 16, 24 and 32 sensors keep up
+  (61, 40, 27 rotations/s each, FIFO backlog 3-6 frames); 40 doesn't (backlog growing);
+  48 and more drop frames. Table in `docs/I2SPI.md` §14.2. **Not verified on hardware.**
+
+**Handoff.**
+- Branch `feat/esp32c5-rj45-spi-attiny-cs` = `main` plus this entry's commit.
+- Upstream checked 2026-12-14: SlimeVR/SlimeVR-Tracker-ESP `main` is still `9fae27a`, the
+  commit this fork is rebased on; nothing to adopt.
+- Verified this session: `VERIFY.sh` (node firmware compile skipped locally: no
+  avr-gcc; CI runs it); builds of BOARD_ESP32S3_SUPERMINI, BOARD_ESP32C6DEVKITC1 and
+  BOARD_SLIMEVR; `qemu/s3.sh` tracker and I2SPI checks at the new pin; the scale runs above.
+- qemu_esp32's `master` (`28de0a4`) doesn't contain patches 0031-0043 of its work branch
+  `claude/determined-cray-ubv8bw`; the pin here is that branch's #4 merge.
+- Next: confirm the ~32-sensor ceiling on an S3 with real ICM-45686s; the throughput
+  options in §14.2 (lower ODR, more frames a visit, fusion on core 0, a second SPI bus);
+  the real server with many sensors on one tracker; board names for 27-31 in the server
+  fork (its `BoardType` ends at 26).
+
+---
+
 ## 2026-10-13d — Mag axis mapping, pull-up sizing, C5 hub probe, upstream drafts
 
 - **Magnetometer axis mapping.** `"mag": {"axes": "+Y-X+Z"}` maps a mag's axes into the IMU

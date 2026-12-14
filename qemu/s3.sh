@@ -12,6 +12,7 @@
 #
 #   qemu/s3.sh [WORKDIR]            (default .pio/qemu-s3)
 #   S3_CHECKS="tracker" or "i2spi" runs one half; I2SPI_SCENARIOS="rj45-hub ..." a subset;
+#   S3_CHECKS=scale S3_SCALE="16 32 240" how many sensors one tracker carries (check_scale.py);
 #   QEMU_ESP32=DIR uses your own qemu_esp32 checkout instead of the pinned one.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -66,7 +67,18 @@ s = s.replace("  -std=gnu++2a\n",
 open(dst, "w").write(s)
 PY
 
-image() {   # image NAME [BOARD.json]
+# A long sensor list outgrows the default 1.25 MB app slot (~540 bytes of code a sensor):
+# the scale images use min_spiffs (1.875 MB), as the C5 boards do.
+python3 - "$INI" "$WORK/platformio-big.ini" "$ENV" <<'PY'
+import sys
+src, dst, env = sys.argv[1:]
+s = open(src).read()
+head = "[env:%s]\n" % env
+i = s.index(head) + len(head)
+open(dst, "w").write(s[:i] + "board_build.partitions = min_spiffs.csv\n" + s[i:])
+PY
+
+image() {   # image NAME [BOARD.json [INI]]
     if [ $# -ge 2 ]; then
         SLIMEVR_OVERRIDE_DEFAULTS=$(cat "$2")
         export SLIMEVR_OVERRIDE_DEFAULTS
@@ -74,7 +86,7 @@ image() {   # image NAME [BOARD.json]
         unset SLIMEVR_OVERRIDE_DEFAULTS || true
     fi
     echo "== image $1"
-    (cd "$ROOT" && pio run -c "$INI" -e "$ENV")
+    (cd "$ROOT" && pio run -c "${3:-$INI}" -e "$ENV")
     B="$ROOT/.pio/build/$ENV"
     mkdir -p "$WORK/images/$1"
     python3 -m esptool --chip esp32s3 merge-bin --flash-mode dio --flash-size 4MB \
@@ -96,6 +108,18 @@ for c in $CHECKS; do
         done
         # shellcheck disable=SC2086
         python3 "$HERE/check_i2spi.py" "$WORK/images" "$WORK/run/i2spi" ${I2SPI_SCENARIOS:-} || FAIL=1
+        ;;
+    scale)
+        # Not in the default checks: N sensors on full I2SPI chains under -icount, about
+        # an S3's instruction rate, so their rates and FIFO backlogs mean something.
+        # Slow: 240 sensors take hours of wall time.
+        for n in ${S3_SCALE:-16 32 48}; do
+            python3 "$HERE/scale.py" "$n" > "$WORK/scale-$n.json"
+            image "scale-$n" "$WORK/scale-$n.json" "$WORK/platformio-big.ini"
+        done
+        # shellcheck disable=SC2086
+        SCALE_ICOUNT=${SCALE_ICOUNT:-2} SCALE_SECONDS=${SCALE_SECONDS:-150} \
+            python3 "$HERE/check_scale.py" "$WORK/images" "$WORK/run/scale" ${S3_SCALE:-16 32 48} || FAIL=1
         ;;
     esac
 done
