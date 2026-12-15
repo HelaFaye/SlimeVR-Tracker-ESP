@@ -745,9 +745,29 @@ real board may land lower. The stand-in server doesn't take bundled packets, as 
 one does. QEMU: HelaFaye/qemu_esp32 `c5bcec1` (patches 0001-0034); firmware: this
 repository with the scale changes; command: `qemu/s3.sh` with `S3_CHECKS=scale`.
 
-Ways past it, roughly in order: a lower output rate (102.4 Hz halves the load); more
-frames per visit (fewer `ARM`s); Fast-mode Plus I2C and faster SPI on short cables; the
-fusion on the second core; a second SPI bus.
+**Reading more frames a visit trades rotation rate for no lost samples** (QEMU,
+2026-12-15; not yet on hardware). With up to 32 frames a visit, in transfers of at most 6
+(120 bytes: over I2C, `I2Cdev::readBytes()` counts bytes in an `int8_t`), instead of 8
+in one transfer (branch `feat/fifo-frames-per-visit`), A/B on the same QEMU and settings
+(`-icount shift=2,sleep=off`, 150 s):
+
+| Sensors | 8 frames a visit: rotations/s each, backlog | 32 frames a visit: rotations/s each, backlog |
+|---:|---|---|
+| 32 | 26.9, 6 frames | 23.4, 7 frames |
+| 48 | 15.3, 22 FIFOs full (frames dropped) | 11.7, 12 frames, none full |
+| 64 | 11.1, every FIFO full | 4.5, 341 frames and growing |
+
+At 48 the longer reads keep every FIFO drained, so no gyro samples are lost, but each
+sensor sends fewer rotations: the fusion now runs on every frame, where before the
+dropped frames cost nothing. At 64 neither keeps up. At 32 the extra transfers (and their
+`ARM`s) cost about an eighth of the rate; with 12-frame transfers (unsafe over I2C) 32
+sensors ran at 27.1, and 48 and 64 were the same within 0.2. So the bound is the CPU time
+per fused frame, not the `ARM`s; more frames per visit only moves the lossless limit from
+~32 to ~48 sensors.
+
+Ways past it, roughly in order: a lower output rate (102.4 Hz halves the load); the
+fusion on the second core; more frames per visit (above); Fast-mode Plus I2C and faster SPI on short cables; a
+second SPI bus.
 
 **2. I2C bus capacitance.** Fast mode allows a 300 ns rise time (Fast-mode Plus 120 ns).
 With a pull-up `R`, the bus may carry at most `t_r / (0.8473 R)`:
