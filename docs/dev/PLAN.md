@@ -108,10 +108,13 @@ Nothing in I2SPI has run on hardware. In order, per `docs/I2SPI.md` §15:
 
 Each change measured with `S3_CHECKS=scale qemu/s3.sh`, labelled as emulation, and
 confirmed on hardware once Phase 5 can.
-- [ ] More frames per FIFO visit (fewer `ARM`s per second).
+- [x] More frames per FIFO visit: 32 a visit, 12 a transfer (QEMU 2026-12-15: lossless
+      to ~48 sensors instead of ~32, at fewer rotations each; the CPU per fused frame binds,
+      not the `ARM`s; I2SPI.md §14.2). Unproven on hardware.
+- [ ] Fusion on the second core (now the most promising: the fusion is what binds).
 - [ ] An option for a lower output rate (102.4 Hz gyro halves the load).
-- [ ] Fusion on the second core.
-- [ ] Rerun the scale measurements with `-icount ...,sleep=off` (qemu_esp32's
+- [x] Rerun the scale measurements with `-icount ...,sleep=off` (32/48/64 match the
+      `sleep=on` table within a frame or two) (qemu_esp32's
       AGENTS.md: with `sleep=on` idle virtual time follows the host clock).
 
 ### Phase 7 — Server and cross-repository contracts

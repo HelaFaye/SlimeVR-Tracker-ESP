@@ -4,6 +4,20 @@ Newest first. Each entry says what changed, what was verified, and what is still
 
 ---
 
+## 2026-12-15 — More FIFO frames a visit: A/B in QEMU
+
+- `icm45base.h`: up to 32 frames a visit (was 8), read in transfers of at most 12 (255
+  bytes). `qemu/check_scale.py` takes `SCALE_ICOUNT_SLEEP` (default `off`).
+- A/B, same QEMU (`c5bcec1`), `-icount shift=2,sleep=off`, 150 s, 8 vs 32 frames:
+  32 sensors 26.9 vs 27.1 rotations/s each, both keep up; 48 sensors 15.3 with 22 FIFOs
+  full vs 11.9 with none full (backlog 12); 64 sensors 11.1 all full vs 4.6, backlog 318
+  and growing. Lossless limit ~32 -> ~48 sensors; the fusion of every frame is the cost.
+  Emulation only; I2SPI.md §14.2.
+- Verified: S3 build, `VERIFY.sh`, the scale check at 32/48/64. PR #5 CI green on `c756704`.
+- Next: fusion on the second core; lower-ODR option. Hardware confirmation waits on Phase 5.
+
+---
+
 ## 2026-12-14 — Rebased on upstream; QEMU checks; how many sensors one tracker carries
 
 **Since 2026-10-13** (commits on `main`, which is now SlimeVR/SlimeVR-Tracker-ESP `main`
