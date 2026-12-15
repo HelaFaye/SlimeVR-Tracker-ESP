@@ -238,10 +238,14 @@ struct ICM45Base {
 	// Frames read per visit. A sensor visited less often than its FIFO fills (at 8 a
 	// visit, every 39 ms at 204.8 Hz) loses frames, which is what caps how many
 	// sensors one host keeps up with: up to 32 a visit, a sensor needs a visit only
-	// every 156 ms. RegisterInterface::readBytes() takes a uint8_t length, so they
-	// are read 12 frames (240 bytes) at a time.
+	// every 156 ms. They are read at most 120 bytes (6 frames) at a time: over I2C,
+	// I2Cdev::readBytes() counts bytes in an int8_t (past 127 it writes before the
+	// buffer), and the ESP32 Wire buffer is 128 bytes.
 	static constexpr size_t MaxReadings = 32;
-	static constexpr size_t MaxReadingsPerTransfer = 255 / FullFifoEntrySize;
+	static constexpr size_t MaxTransferBytes = 120;
+	static constexpr size_t MaxReadingsPerTransfer
+		= MaxTransferBytes / FullFifoEntrySize;
+	static_assert(MaxReadingsPerTransfer >= 1);
 	// Allocate on heap so that it does not take up stack space, which can result in
 	// stack overflow and panic
 	std::vector<uint8_t> read_buffer;
