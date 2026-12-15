@@ -228,21 +228,25 @@ struct ICM45Base {
 			BaseRegs::IOCPadScenarioAuxOvrd::value
 		);
 
-		read_buffer.resize(FullFifoEntrySize * MaxReadings);
+		read_buffer.resize(FullFifoEntrySize * MaxReadingsPerTransfer);
 
 		delay(1);
 
 		return true;
 	}
 
-	static constexpr size_t MaxReadings = 8;
+	// Frames read per visit. A sensor visited less often than its FIFO fills (at 8 a
+	// visit, every 39 ms at 204.8 Hz) loses frames, which is what caps how many
+	// sensors one host keeps up with: up to 32 a visit, a sensor needs a visit only
+	// every 156 ms. RegisterInterface::readBytes() takes a uint8_t length, so they
+	// are read 12 frames (240 bytes) at a time.
+	static constexpr size_t MaxReadings = 32;
+	static constexpr size_t MaxReadingsPerTransfer = 255 / FullFifoEntrySize;
 	// Allocate on heap so that it does not take up stack space, which can result in
 	// stack overflow and panic
 	std::vector<uint8_t> read_buffer;
 
 	bool bulkRead(DriverCallbacks<int32_t>&& callbacks) {
-		constexpr int16_t InvalidReading = -32768;
-
 		size_t fifo_packets = m_RegisterInterface.readReg16(BaseRegs::FifoCount);
 
 		if (fifo_packets <= 1) {
@@ -266,7 +270,20 @@ struct ICM45Base {
 		// can cause FIFO data corruption, from happening.
 		--fifo_packets;
 
-		auto packets_to_read = std::min(fifo_packets, MaxReadings);
+		size_t packets_left = std::min(fifo_packets, MaxReadings);
+
+		while (packets_left > 0) {
+			const size_t packets_to_read
+				= std::min(packets_left, MaxReadingsPerTransfer);
+			packets_left -= packets_to_read;
+			readFifoFrames(packets_to_read, callbacks);
+		}
+
+		return fifo_packets > MaxReadings;
+	}
+
+	void readFifoFrames(size_t packets_to_read, DriverCallbacks<int32_t>& callbacks) {
+		constexpr int16_t InvalidReading = -32768;
 
 		size_t bytes_to_read = packets_to_read * FullFifoEntrySize;
 		m_RegisterInterface
@@ -309,8 +326,6 @@ struct ICM45Base {
 				callbacks.processTempSample(static_cast<int16_t>(entry.temp), TempTs);
 			}
 		}
-
-		return fifo_packets > MaxReadings;
 	}
 
 	template <typename Reg>
