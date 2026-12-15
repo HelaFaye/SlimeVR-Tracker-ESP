@@ -4,17 +4,24 @@ Newest first. Each entry says what changed, what was verified, and what is still
 
 ---
 
-## 2026-12-15 — More FIFO frames a visit: A/B in QEMU
+## 2026-12-15 — More FIFO frames a visit: A/B in QEMU; an I2C overflow
 
-- `icm45base.h`: up to 32 frames a visit (was 8), read in transfers of at most 12 (255
-  bytes). `qemu/check_scale.py` takes `SCALE_ICOUNT_SLEEP` (default `off`).
-- A/B, same QEMU (`c5bcec1`), `-icount shift=2,sleep=off`, 150 s, 8 vs 32 frames:
-  32 sensors 26.9 vs 27.1 rotations/s each, both keep up; 48 sensors 15.3 with 22 FIFOs
-  full vs 11.9 with none full (backlog 12); 64 sensors 11.1 all full vs 4.6, backlog 318
+- `icm45base.h`: up to 32 frames a visit (was 8), read in transfers of at most 6 frames
+  (120 bytes). `qemu/check_scale.py` takes `SCALE_ICOUNT_SLEEP` (default `off`).
+- **Bug found** (PR #6 CI, `qemu-s3` tracker check): with 12-frame (240-byte) transfers
+  neither I2C sensor finished its at-rest calibration. `I2Cdev::readBytes()` counts bytes
+  in an `int8_t`, so past 127 bytes it writes before the buffer. Reproduced locally; fixed
+  by the 120-byte cap (`be65acb`). **Upstream `main` has it too**: 8 frames is 160 bytes in
+  one I2C read, reached whenever a visit finds more than 6 frames waiting. Not yet reported.
+- A/B, same QEMU (`c5bcec1`), `-icount shift=2,sleep=off`, 150 s, 8 frames vs 32 (in 6s):
+  32 sensors 26.9 vs 23.4 rotations/s each, both keep up; 48 sensors 15.3 with 22 FIFOs
+  full vs 11.7 with none full (backlog 12); 64 sensors 11.1 all full vs 4.5, backlog 341
   and growing. Lossless limit ~32 -> ~48 sensors; the fusion of every frame is the cost.
   Emulation only; I2SPI.md §14.2.
-- Verified: S3 build, `VERIFY.sh`, the scale check at 32/48/64. PR #5 CI green on `c756704`.
-- Next: fusion on the second core; lower-ODR option. Hardware confirmation waits on Phase 5.
+- Verified: S3 build, `VERIFY.sh`, format, the QEMU tracker check (fails before the cap,
+  passes after), the scale check at 32/48/64.
+- Next: fusion on the second core; lower-ODR option; the upstream I2C fix (Phase 9).
+  Hardware confirmation waits on Phase 5.
 
 ---
 

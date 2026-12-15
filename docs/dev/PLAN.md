@@ -108,7 +108,7 @@ Nothing in I2SPI has run on hardware. In order, per `docs/I2SPI.md` §15:
 
 Each change measured with `S3_CHECKS=scale qemu/s3.sh`, labelled as emulation, and
 confirmed on hardware once Phase 5 can.
-- [x] More frames per FIFO visit: 32 a visit, 12 a transfer (QEMU 2026-12-15: lossless
+- [x] More frames per FIFO visit: 32 a visit, 6 a transfer (QEMU 2026-12-15: lossless
       to ~48 sensors instead of ~32, at fewer rotations each; the CPU per fused frame binds,
       not the `ARM`s; I2SPI.md §14.2). Unproven on hardware.
 - [ ] Fusion on the second core (now the most promising: the fusion is what binds).
@@ -135,6 +135,9 @@ confirmed on hardware once Phase 5 can.
 - [ ] Standalone fixes as small PRs to SlimeVR/SlimeVR-Tracker-ESP (the list in
       `UPSTREAM-FINDINGS.md` and PROGRESS 2026-12-14), each with a QEMU check where one
       can show the bug.
+- [ ] ICM-45686 over I2C: a FIFO read of more than 127 bytes overflows `I2Cdev::readBytes()`'s
+      `int8_t` count; upstream reads up to 160 (PROGRESS 2026-12-15). Fix: cap the transfer,
+      or fix the count in `lib/i2cdev`; check the ICM-42688's 8-frame read too.
 - [ ] The drafts in `UPSTREAM-DRAFTS.md` (#465 comment; C5 coordination with
       unlogisch04, including board ids).
 
