@@ -77,3 +77,14 @@ This fork adds ESP32-C5 support and I2SPI remote sensor chaining to SlimeVR trac
 Verified GitHub fork metadata: parent/source repository is `SlimeVR/SlimeVR-Tracker-ESP`.
 
 This firmware fork shares board/protocol contracts with HelaFaye/SlimeVR-Tracker-ESP-Hardware and HelaFaye/SlimeVR-Server, and depends on ESP-IDF/PlatformIO. Review SlimeVR upstream and SDK/dependency changes separately.
+
+
+## I2SPI v3 / ATtiny sensor nodes
+
+This repository carries the I2SPI v3 host/node implementation and the ATtiny CS node firmware. The normative contract is `docs/I2SPI.md`; shared constants are in `src/sensorinterface/ATTinyCSProtocol.h`; the node implementation and its tests are under `extras/attiny-cs-node/`.
+
+- Treat I2SPI v3 as a control-plane selector for SPI chip-select or gated I2C SCL, not as a replacement SPI data protocol. Preserve the one-hot armed-channel invariant, address/channel encoding, the three-byte frame and four-byte identity block, state transitions, and multi-chain semantics exactly as specified (the protocol has no CRC or timeouts; do not assume them).
+- Before changing node firmware, read the ATtiny node README, PlatformIO configuration, compile-check script/stubs, and relevant sections of the normative spec. Distinguish a host compile check from AVR-target compilation and from an actual node/chain test.
+- A simulation pass does not prove electrical timing, pull-up sizing, bus loading, cable integrity, or real multi-node arbitration. Preserve hardware validation gaps explicitly.
+- Update the protocol spec, shared constants, host implementation, ATtiny node implementation, and hardware/firmware verification matrix together whenever an on-wire or electrical contract changes. Never silently create a branch-only protocol variant.
+- Keep CI checks in the existing workflow; do not create a duplicate I2SPI workflow if the current build/test workflow can be extended.

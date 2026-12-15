@@ -123,9 +123,18 @@ confirmed on hardware once Phase 5 can.
 
 ### Phase 8 — Fan-hub READY node variant (PR #5)
 
-- [ ] Bring the draft PR up to date with `main` and resolve its documentation conflicts.
-- [ ] A firmware-level QEMU check against qemu_esp32's READY model (its patch 0031).
-- [ ] Record the identity-status extension (bits 4-5) in the spec and the hardware repo.
+A dedicated `FAN_HUB_SELECTOR` node build: PA3 is a live-sampled local SPI_READY input;
+identity status bits 4/5 advertise and report queue readiness; the generic sensor-power
+behaviour is left out. Implemented on draft PR #5.
+- [x] Bring the draft PR up to date with `main` and resolve its documentation conflicts.
+- [x] A firmware-level QEMU check against qemu_esp32's READY model (its patch 0031):
+      `fan-hub-node` in `qemu/check_i2spi.py`. The host doesn't read READY; the check is
+      that a fan-hub selector on a chain leaves the other nodes and sensors alone.
+- [x] Record the identity-status extension in the hardware repo: its node board drives PA3
+      as the FET gate, so it isn't a fan-hub selector (HelaFaye/SlimeVR-Tracker-ESP-Hardware
+      #3, draft, to land with this PR).
+- [ ] Bench: the fan-hub selector and its local READY trace, separately from Phase 5's
+      generic nodes.
 
 ### Phase 9 — Upstreaming
 
@@ -135,7 +144,7 @@ confirmed on hardware once Phase 5 can.
 - [ ] The drafts in `UPSTREAM-DRAFTS.md` (#465 comment; C5 coordination with
       unlogisch04, including board ids).
 
-## Verification gap (read this before trusting the diff)
+## Historical verification gap (initial implementation pass, 2026-09-01)
 
 What is proven, and by what:
 - **Builds:** every env in `platformio.ini`, in CI on every push to `main`.
@@ -161,6 +170,12 @@ the real server with many sensors on one tracker. See Phases 5-7.
 - ~~Whether to move to a single-address protocol.~~ **Done:** v3 uses one address per
   chain (DEC-015).
 - **Whether the node needs an MCU at all**, versus a PCF8574 plus the OR gate. Same doc.
+- ~~Whether the fan-hub READY indication needs an extra I2SPI cable conductor or an
+  integrated S3 selector.~~ **Settled for V1:** a dedicated external ATtiny412 selector
+  reads a local S3-to-PA3 READY trace and reports status bits 4/5 in the existing four-byte
+  identity block. No RJ45 conductor or frame-length change; see
+  [fan-array selector PR #5](https://github.com/HelaFaye/SlimeVR-Tracker-ESP/pull/5)
+  and the fan-array project's `docs/I2SPI_INTEGRATION.md`.
 
 ## Out of scope for now
 
