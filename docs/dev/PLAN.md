@@ -127,7 +127,9 @@ A dedicated `FAN_HUB_SELECTOR` node build: PA3 is a live-sampled local SPI_READY
 identity status bits 4/5 advertise and report queue readiness; the generic sensor-power
 behaviour is left out. Implemented on draft PR #5.
 - [x] Bring the draft PR up to date with `main` and resolve its documentation conflicts.
-- [ ] A firmware-level QEMU check against qemu_esp32's READY model (its patch 0031).
+- [x] A firmware-level QEMU check against qemu_esp32's READY model (its patch 0031):
+      `fan-hub-node` in `qemu/check_i2spi.py`. The host doesn't read READY; the check is
+      that a fan-hub selector on a chain leaves the other nodes and sensors alone.
 - [ ] Record the identity-status extension (bits 4-5) in the hardware repo (the spec has it).
 - [ ] Bench: the fan-hub selector and its local READY trace, separately from Phase 5's
       generic nodes.

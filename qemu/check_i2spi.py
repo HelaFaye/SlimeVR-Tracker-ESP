@@ -113,7 +113,8 @@ def hub(nodes="1/2/3/4", **opts):
                            nodes, **opts)
 
 
-# name: (image, QEMU devices, working sensors, absent sensors, chains, log patterns)
+# name: (image, QEMU devices, working sensors, absent sensors, chains, log patterns;
+# a pattern starting with ! must not appear)
 SCENARIOS = {
     "rj45-hub": ("rj45-hub", hub(), [0, 1, 2, 3], [], ["chain"],
                  [r"Found 4 ATtiny CS node\(s\), CS framing: strobe"]),
@@ -140,6 +141,18 @@ SCENARIOS = {
     # No strobe conductor: every transaction framed by SET_CS frames
     "software-cs": ("software-cs", imus(2) + chain("chain", {0x10: "imu0", 0x20: "imu1"}, "1/2", strobe=None),
                     [0, 1], [], ["chain"], [r"CS framing: software"]),
+    # A fan-hub selector (qemu_esp32's 0031; docs/I2SPI.md's READY extension) as node 3,
+    # with nothing a tracker knows behind it: it's still found (status bits 4-5 don't
+    # upset the identity check), the power staging it ignores logs no error, and the
+    # other nodes' sensors work. Its slot is a present node with no IMU answering, so
+    # that sensor is reported in error, as any configured sensor that doesn't answer
+    # is (a missing node's sensor is left out instead)
+    "fan-hub-node": ("rj45-hub", imus(4) + chain("chain", {0x10: "imu0", 0x20: "imu1", 0x40: "imu3"},
+                                                 "1/2/3/4", **{"fan-hubs": "3"}),
+                     [0, 1, 3], [], ["chain"],
+                     [r"Found 4 ATtiny CS node\(s\)", r"ATtiny CS node 3 present \(status 0x22",
+                      r"ICM-45686:2\] Sensor not detected, expected reg 0x72 = 0xe9 but got 0x00",
+                      r"!did not accept sensor power-on"]),
     # Two named chains on one I2C bus, at 0x13 and 0x14, each with its own strobe
     "two-chains": ("two-chains",
                    imus(4) + chain("left", {0x10: "imu0", 0x20: "imu1"}, "1/2") +
@@ -185,7 +198,10 @@ def run(name, images, work, server):
         check("never two chip selects at once", not any(fights.values()), fights)
         log = node.log()
         for pattern in logs:
-            check("it says so: /%s/" % pattern, re.search(pattern, log) is not None)
+            if pattern.startswith("!"):                   # Must not appear
+                check("it never says /%s/" % pattern[1:], re.search(pattern[1:], log) is None)
+            else:
+                check("it says so: /%s/" % pattern, re.search(pattern, log) is not None)
         check("it stays connected", "Connection to server timed out" not in log)
         m = FATAL.search(log)
         check("no panic, no reset", m is None, m and m.group(0))
