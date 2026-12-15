@@ -130,7 +130,9 @@ behaviour is left out. Implemented on draft PR #5.
 - [x] A firmware-level QEMU check against qemu_esp32's READY model (its patch 0031):
       `fan-hub-node` in `qemu/check_i2spi.py`. The host doesn't read READY; the check is
       that a fan-hub selector on a chain leaves the other nodes and sensors alone.
-- [ ] Record the identity-status extension (bits 4-5) in the hardware repo (the spec has it).
+- [x] Record the identity-status extension in the hardware repo: its node board drives PA3
+      as the FET gate, so it isn't a fan-hub selector (HelaFaye/SlimeVR-Tracker-ESP-Hardware
+      #3, draft, to land with this PR).
 - [ ] Bench: the fan-hub selector and its local READY trace, separately from Phase 5's
       generic nodes.
 
