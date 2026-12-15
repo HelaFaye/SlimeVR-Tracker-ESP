@@ -304,8 +304,8 @@
 					"type": "array",
 					"items": { "$ref": "#/$defs/IMU" },
 					"minItems": 1,
-					"maxItems": 16,
-					"description": "Sensors List. A glove needs 16 (15 finger bones plus the back of the hand); body trackers need far fewer"
+					"maxItems": 255,
+					"description": "Sensors List, up to 255 (the SlimeVR protocol carries a one-byte sensor id). A glove needs 16 (15 finger bones plus the back of the hand); body trackers need far fewer; I2SPI chains carry up to 240 each"
 				},
 				"SPI": {
 					"description": "One bus, or a map of named buses that sensors select with \"bus\"",

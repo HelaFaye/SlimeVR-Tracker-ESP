@@ -728,7 +728,7 @@ also spends time between bytes.
 | Targets on one I2C bus | **1,680** | 7 × 240 |
 | Chains on separate pins | No protocol limit | Host GPIOs: three per chain (SDA, SCL, strobe), fewer if chains share an I2C bus |
 | Bring-up time, full chain | **~228 ms**, once at boot | Power staging, 15 × `SensorPowerOnSettleMillis` = 225 ms, plus ~3.2 ms probing ids 1–15 (§9.1) |
-| Sensors per tracker (reference firmware) | **16** | The board-config schema; `MAX_SENSORS_COUNT` is generated from the list. A choice, not a protocol limit |
+| Sensors per tracker (reference firmware) | **255** | The SlimeVR protocol's one-byte sensor id. The board-config schema allows 255; `MAX_SENSORS_COUNT` is generated from the list. Past 16, sensors are built in PSRAM where there is any (~2 KB each, measured from heap in QEMU), and past ~200 the app needs a larger slot (~540 bytes of code a sensor, from build sizes). Run in QEMU up to 255 (§14.2) |
 
 Selection is one-hot (§9.3), so more channels or more nodes add **addresses**, never
 **bandwidth**. Every target on a host shares one SPI bus and the host's one I2C peripheral
@@ -760,6 +760,39 @@ chained sensor costs an `ARM` (95 µs at 400 kHz) plus its FIFO read (48 µs at 
 Halving the output rate doubles these. Raising the SPI clock helps only the 48 µs term.
 **A realistic ceiling on the reference host is about 17 sensors at 200 Hz** (10 with SPI
 mags), whatever the chain count, since the host's time is shared by all of its chains.
+
+**In emulation, about 32 ICM-45686s keep up on one ESP32-S3** (measured in QEMU, 2026-12-01; not yet on hardware). The firmware doesn't need a
+200 Hz pass to keep up, only to drain each FIFO before it fills: a sensor reads at most 8
+frames (39 ms at 204.8 Hz) per visit, so every sensor must be visited at least 25.6 times
+a second. In QEMU (`qemu/s3.sh` with `S3_CHECKS=scale`: the S3 SuperMini build, N
+ICM-45686s behind emulated nodes of 16 channels, SPI and I2C timed at their clocks, and
+`-icount` so the firmware runs at about an S3's instruction rate):
+
+| Sensors | Rotations a second, each | Worst FIFO backlog | Keeps up |
+|---:|---:|---|---|
+| 16 | 61 | 3 frames | yes |
+| 24 | 40 | 4 frames | yes |
+| **32** | **27** | **6 frames** | **yes, just** |
+| 40 | 18 | 170 frames and growing | no |
+| 48 | 15 | 26 FIFOs full (frames dropped) | no |
+| 64, 128, 240 | 11, 5.2, 2.8 | every FIFO full | no |
+
+The total stays at 700–1000 rotation packets a second whatever the count: the main loop
+(SPI, I2C, the fusion of every sample, the network) is shared, and past ~32 sensors each
+one's share is too small to drain its FIFO. Every size still works: all sensors found,
+reporting and streaming, never two chip selects at once, up to 255 on two chains. It's
+the rate that suffers.
+
+These are emulation results, not hardware facts. `-icount shift=2` charges 4 ns per
+instruction (about 250 MIPS); the S3's real rate per instruction varies, and QEMU doesn't
+model cache misses or PSRAM latency (past 16 sensors their state lives in PSRAM), so a
+real board may land lower. The stand-in server doesn't take bundled packets, as the real
+one does. QEMU: HelaFaye/qemu_esp32 `c5bcec1` (patches 0001-0034); firmware: this
+repository with the scale changes; command: `qemu/s3.sh` with `S3_CHECKS=scale`.
+
+Ways past it, roughly in order: a lower output rate (102.4 Hz halves the load); more
+frames per visit (fewer `ARM`s); Fast-mode Plus I2C and faster SPI on short cables; the
+fusion on the second core; a second SPI bus.
 
 **2. I2C bus capacitance.** Fast mode allows a 300 ns rise time (Fast-mode Plus 120 ns).
 With a pull-up `R`, the bus may carry at most `t_r / (0.8473 R)`:
@@ -793,9 +826,8 @@ sensors themselves tolerate more sag than 100 mV (check each part's minimum VDD)
 budget is a choice, not a cliff. For long or full chains, specify the cable or regulate
 at the nodes.
 
-**5. Software.** The 16-sensor schema ceiling is easy to raise. The server's behaviour with
-more than 16 sensors on one tracker, and the Wi-Fi packet rate that implies, are
-untested.
+**5. Software.** The firmware takes up to 255 sensors (above). The real server's
+behaviour with that many on one tracker is untested; the QEMU runs use a stand-in.
 
 ### 14.3 Scaling past one chain
 

@@ -46,6 +46,11 @@ change against this firmware) without touching the pin, set `QEMU_ESP32=/path/to
   hashes its own image, drives its LED through the RMT, saves its configuration, finds
   and calibrates both IMUs, joins Wi-Fi, finds the server by broadcast, and streams
   rotations that follow the IMUs as they're turned (within 5 degrees).
+- `check_scale.py` (`S3_CHECKS=scale S3_SCALE="16 32 48"`, not in the default run):
+  how many sensors one tracker carries. N ICM-45686s on full chains (`scale.py` lays them
+  out, 240 to a chain), run under `-icount` so rates mean something: every sensor found,
+  reporting and streaming, its rotation rate, and its FIFO backlog. In emulation about 32 keep up at
+  full rate (`docs/I2SPI.md` §14.2, not yet confirmed on hardware); up to 255 work.
 - `check_i2spi.py`: the same build with its IMUs on I2SPI chains, one image per board
   configuration in `qemu/i2spi/` (through `SLIMEVR_OVERRIDE_DEFAULTS`):
 
