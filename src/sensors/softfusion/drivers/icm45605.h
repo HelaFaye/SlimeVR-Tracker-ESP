@@ -32,7 +32,7 @@ namespace SlimeVR::Sensors::SoftFusion::Drivers {
 // and gyroscope range at 4000dps
 // using high resolution mode
 // Uses 32.768kHz clock
-// Gyroscope ODR = 204.8Hz, accel ODR = 102.4Hz
+// Gyroscope ODR = 204.8Hz (102.4Hz with ICM45_GYRO_ODR_102), accel ODR = 102.4Hz
 // Timestamps reading not used, as they're useless (constant predefined increment)
 
 struct ICM45605 : public ICM45Base {

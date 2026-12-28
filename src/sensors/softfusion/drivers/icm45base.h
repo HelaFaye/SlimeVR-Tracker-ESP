@@ -36,13 +36,21 @@ namespace SlimeVR::Sensors::SoftFusion::Drivers {
 // and gyroscope range at 4000dps
 // using high resolution mode
 // Uses 32.768kHz clock
-// Gyroscope ODR = 204.8Hz, accel ODR = 102.4Hz
+// Gyroscope ODR = 204.8Hz (102.4Hz with ICM45_GYRO_ODR_102), accel ODR = 102.4Hz
 // Timestamps reading not used, as they're useless (constant predefined increment)
+
+// Build with -DICM45_GYRO_ODR_102=1 to run the gyro at 102.4 Hz, the accel's rate:
+// half the FIFO frames, so half the bus time and fusion per sensor, for a tracker
+// carrying many sensors. Gyro integration then gets half the samples.
+#ifndef ICM45_GYRO_ODR_102
+#define ICM45_GYRO_ODR_102 0
+#endif
 
 struct ICM45Base {
 	static constexpr uint8_t Address = 0x68;
 
-	static constexpr float GyrTs = 1.0 / 204.8;
+	static constexpr bool HalfGyroOdr = ICM45_GYRO_ODR_102 != 0;
+	static constexpr float GyrTs = HalfGyroOdr ? 1.0 / 102.4 : 1.0 / 204.8;
 	static constexpr float AccTs = 1.0 / 102.4;
 	static constexpr float TempTs = 1.0 / 409.6;
 
@@ -73,7 +81,8 @@ struct ICM45Base {
 		struct GyroConfig {
 			static constexpr uint8_t reg = 0x1c;
 			static constexpr uint8_t value
-				= (0b0000 << 4) | 0b1000;  // 4000dps, odr=204.8Hz
+				= (0b0000 << 4)
+				| (HalfGyroOdr ? 0b1001 : 0b1000);  // 4000dps, odr=102.4/204.8Hz
 		};
 
 		struct AccelConfig {
