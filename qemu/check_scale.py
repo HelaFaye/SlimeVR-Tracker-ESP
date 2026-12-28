@@ -31,6 +31,9 @@ RUN_SECONDS = int(os.environ.get("SCALE_SECONDS", "30"))
 # SCALE_ICOUNT=2: virtual time follows instructions (4 ns each, ~250 MIPS, about an
 # S3's speed) instead of the host's clock, so rates in virtual time mean something
 ICOUNT = os.environ.get("SCALE_ICOUNT")
+# sleep=off: idle virtual time doesn't follow the host's clock either (qemu_esp32's
+# AGENTS.md); the 2026-12-01 runs in docs/I2SPI.md used sleep=on
+ICOUNT_SLEEP = os.environ.get("SCALE_ICOUNT_SLEEP", "off")
 
 
 def virtual_seconds(node):
@@ -50,7 +53,7 @@ def run(n, images, work, server):
     if not check("its image was built", os.path.exists(flash), flash):
         return None
     server.reset()
-    extra = scale.qemu(n) + (["-icount", "shift=%s,sleep=on" % ICOUNT] if ICOUNT else [])
+    extra = scale.qemu(n) + (["-icount", "shift=%s,sleep=%s" % (ICOUNT, ICOUNT_SLEEP)] if ICOUNT else [])
     node = boot("esp32s3-supermini", flash, work, name="scale-%d" % n, wifi=True, extra=extra)
     result = {"n": n}
     try:
