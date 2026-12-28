@@ -19,6 +19,8 @@ fail=0
 VALID=(
   "-DNODE_ID=1"
   "-DNODE_ID=15"
+  "-DNODE_ID=1 -DFAN_HUB_SELECTOR"
+  "-DNODE_ID=15 -DFAN_HUB_SELECTOR"
   "-DNODE_ID=1 -DEXTERNAL_CS_GATE"
   "-DNODE_ID=1 -DNO_DIGITAL_WRITE_FAST"
   # Braces quoted: unquoted, bash expands {1,2,3} into three separate words.
@@ -36,6 +38,8 @@ INVALID=(
   "-DNODE_ID=1 -DNUM_CHANNELS=3"   # multi-channel needs the external gate
   ""                                # no NODE_ID at all
   "-DNODE_ID=1 -DI2C_CHANNELS=0b1"  # SCL gating needs the external gate
+  "-DNODE_ID=1 -DFAN_HUB_SELECTOR -DEXTERNAL_CS_GATE" # fan-hub PA3 profile uses CCL pin map
+  "-DNODE_ID=1 -DFAN_HUB_SELECTOR -DNUM_CHANNELS=2"   # fan-hub selector has one SPI target
 )
 
 echo "Valid configurations:"

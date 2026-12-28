@@ -65,6 +65,7 @@ change against this firmware) without touching the pin, set `QEMU_ESP32=/path/to
 | misflashed-node | node 2 flashed with node 5's image | logged by name, still used |
 | old-nodes | protocol-v2 nodes | refused, never powered or armed |
 | empty-cable | no nodes | sensors absent, the tracker carries on |
+| fan-hub-node | node 3 is a fan-hub selector (READY status bits 4-5), with no IMU behind it | still found; its ignored power-on logs no error; its slot reports in error; the other sensors stream |
 
   In every scenario the emulated parts count any moment two chip selects are asserted
   together; there were none.
