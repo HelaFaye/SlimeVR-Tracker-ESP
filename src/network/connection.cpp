@@ -60,7 +60,13 @@ bool Connection::sendDatagram() {
 				: std::min<uint16_t>(m_SendPauseMillis * 2, MaxSendPauseMillis);
 		return false;
 	}
-	m_SendPauseMillis = 0;
+	// One send getting through doesn't mean the buffers have room again (a split
+	// bundle's first datagram often does, then the next fails): the pause only
+	// ends after a second without a failure
+	if (m_SendPauseMillis != 0
+		&& millis() - m_SendPausedAtMillis > SendPauseResetMillis) {
+		m_SendPauseMillis = 0;
+	}
 	return true;
 }
 

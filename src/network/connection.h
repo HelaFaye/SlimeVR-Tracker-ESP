@@ -64,9 +64,10 @@ public:
 	bool isConnected() const { return m_Connected; }
 
 	// After a send fails (lwIP out of buffers, ENOMEM), sensor data waits, from 2 ms
-	// doubling to 64 ms while sends keep failing: retrying at once only fails again,
-	// and the core logs each failure, on UART0 at 115200 baud ~5 ms a line. Control
-	// packets (handshake, heartbeat, sensor info, feature flags) don't wait.
+	// doubling to 64 ms while sends keep failing within a second of each other:
+	// retrying at once only fails again, and the core logs each failure, on UART0 at
+	// 115200 baud ~5 ms a line. Control packets (handshake, heartbeat, sensor info,
+	// feature flags) don't wait.
 	bool isSendingPaused() const;
 
 	// PACKET_ACCEL 4
@@ -257,6 +258,7 @@ private:
 	uint8_t m_SendPauseMillis = 0;
 	static constexpr uint8_t MinSendPauseMillis = 2;
 	static constexpr uint8_t MaxSendPauseMillis = 64;
+	static constexpr uint16_t SendPauseResetMillis = 1000;
 
 	unsigned char m_Buf[8];
 };
