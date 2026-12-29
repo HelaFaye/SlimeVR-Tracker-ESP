@@ -765,8 +765,27 @@ sensors ran at 27.1, and 48 and 64 were the same within 0.2. So the bound is the
 per fused frame, not the `ARM`s; more frames per visit only moves the lossless limit from
 ~32 to ~48 sensors.
 
-Ways past it, roughly in order: a lower output rate (102.4 Hz halves the load); the
-fusion on the second core; more frames per visit (above); Fast-mode Plus I2C and faster SPI on short cables; a
+**A 102.4 Hz gyro roughly doubles the rate at 64 sensors** (QEMU, 2026-12-29; not yet on
+hardware). Build option `-DICM45_GYRO_ODR_102=1` runs the gyro at the accel's 102.4 Hz:
+half the FIFO frames, so half the fusion per sensor. Same image layout and settings as
+above (`-icount shift=2,sleep=off`, 150 s, 32 frames a visit), QEMU 0001-0034 + 0052
+(0052 makes the model follow the ODR registers):
+
+| Sensors | 204.8 Hz gyro: rotations/s each, backlog | 102.4 Hz gyro: rotations/s each, backlog |
+|---:|---|---|
+| 32 | 27.0, 6 frames | 30.6, 3 frames |
+| 48 | 11.7, 13 frames | 16.3, 41 frames |
+| 64 | 4.5, 317 frames and growing | 10.3, 177 frames |
+
+No FIFO filled in either. The cost is half the gyro samples for the fusion to integrate;
+how that shows in tracking quality is untested. The QEMU here leaves out qemu_esp32
+0035-0051: from 0035 a UART byte takes its wire time, and the firmware's log of failed
+UDP sends (`endPacket(): could not send data: 12`, about one a millisecond past ~32
+sensors) then holds the loop on UART0 at 115200 baud (32 sensors: 30.5 rotations/s each
+on 0001-0034, 12 on 0001-0039).
+
+Ways past it, roughly in order: the fusion on the second core; a lower gyro rate
+(above); more frames per visit (above); Fast-mode Plus I2C and faster SPI on short cables; a
 second SPI bus.
 
 **2. I2C bus capacitance.** Fast mode allows a 300 ns rise time (Fast-mode Plus 120 ns).
