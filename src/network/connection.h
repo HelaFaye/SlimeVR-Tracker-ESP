@@ -240,6 +240,21 @@ private:
 	bool m_IsBundle = false;
 	uint16_t m_BundlePacketPosition = 0;
 	uint16_t m_BundlePacketInnerCount = 0;
+	// Bytes in the bundle datagram being written: past the UDP buffer (below) the
+	// rest would be dropped, so a full bundle is sent and the next one started
+	uint16_t m_BundleDatagramSize = 0;
+	// WiFiUDP's transmit buffer; it drops what doesn't fit
+	static constexpr uint16_t MaxDatagramSize = 1460;
+
+	// After a send fails (lwIP out of buffers, ENOMEM), sending pauses, doubling
+	// from 2 ms to 64 ms while sends keep failing: retrying at once only fails
+	// again, and the core logs each failure, on UART0 at 115200 baud ~5 ms a line
+	bool sendDatagram();
+	bool sendingPaused();
+	unsigned long m_SendPausedAtMillis = 0;
+	uint8_t m_SendPauseMillis = 0;
+	static constexpr uint8_t MinSendPauseMillis = 2;
+	static constexpr uint8_t MaxSendPauseMillis = 64;
 
 	unsigned char m_Buf[8];
 };

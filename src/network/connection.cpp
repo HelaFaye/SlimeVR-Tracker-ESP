@@ -41,10 +41,37 @@ uint8_t* convert_to_chars(T src, uint8_t* target) {
 
 namespace SlimeVR::Network {
 
+bool Connection::sendingPaused() {
+	if (m_SendPauseMillis == 0) {
+		return false;
+	}
+	return millis() - m_SendPausedAtMillis < m_SendPauseMillis;
+}
+
+bool Connection::sendDatagram() {
+	int r = m_UDP.endPacket();
+	if (r == 0) {
+		// This is usually just `ERR_ABRT` but the UDP client doesn't expose
+		// the full error code to us, so we just have to live with it.
+		m_SendPausedAtMillis = millis();
+		m_SendPauseMillis
+			= m_SendPauseMillis == 0
+				? MinSendPauseMillis
+				: std::min<uint16_t>(m_SendPauseMillis * 2, MaxSendPauseMillis);
+		return false;
+	}
+	m_SendPauseMillis = 0;
+	return true;
+}
+
 bool Connection::beginPacket() {
 	if (m_IsBundle) {
 		m_BundlePacketPosition = 0;
 		return true;
+	}
+
+	if (sendingPaused()) {
+		return false;
 	}
 
 	int r = m_UDP.beginPacket(m_ServerHost, m_ServerPort);
@@ -66,27 +93,40 @@ bool Connection::endPacket() {
 
 		m_IsBundle = false;
 
+		// [length u16][packet]; a datagram holds what fits, and the rest goes in
+		// the next bundle (each a datagram with its own type and packet number)
+		if (m_BundlePacketInnerCount > 0
+			&& m_BundleDatagramSize + sizeof(uint16_t) + innerPacketSize
+				   > MaxDatagramSize) {
+			bool sent = sendDatagram();
+			m_BundlePacketInnerCount = 0;
+			if (!sent || m_UDP.beginPacket(m_ServerHost, m_ServerPort) == 0) {
+				m_IsBundle = true;
+				m_BundlePacketPosition = 0;
+				m_BundleDatagramSize = MaxDatagramSize;  // Drop the rest of the round
+				return false;
+			}
+		}
+		if (m_BundleDatagramSize >= MaxDatagramSize) {
+			m_IsBundle = true;
+			return false;
+		}
+
 		if (m_BundlePacketInnerCount == 0) {
 			sendPacketType(SendPacketType::Bundle);
 			sendPacketNumber();
+			m_BundleDatagramSize = sizeof(uint32_t) + sizeof(uint64_t);
 		}
 		sendShort(innerPacketSize);
 		sendBytes(m_Packet, innerPacketSize);
+		m_BundleDatagramSize += sizeof(uint16_t) + innerPacketSize;
 
 		m_BundlePacketInnerCount++;
 		m_IsBundle = true;
 		return true;
 	}
 
-	int r = m_UDP.endPacket();
-	if (r == 0) {
-		// This is usually just `ERR_ABRT` but the UDP client doesn't expose
-		// the full error code to us, so we just have to live with it.
-
-		// m_Logger.warn("UDP endPacket() failed");
-	}
-
-	return r > 0;
+	return sendDatagram();
 }
 
 bool Connection::beginBundle() {
@@ -97,6 +137,7 @@ bool Connection::beginBundle() {
 
 	m_IsBundle = true;
 	m_BundlePacketInnerCount = 0;
+	m_BundleDatagramSize = 0;
 	return true;
 }
 
