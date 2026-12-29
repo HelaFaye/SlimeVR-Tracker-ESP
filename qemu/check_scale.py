@@ -87,9 +87,10 @@ def run(n, images, work, server):
         heap = re.findall(r"Free heap after sensors: (\d+) internal \(largest block \d+\), (\d+) PSRAM", log)
         m = FATAL.search(log)
         check("no panic, no reset", m is None, m and m.group(0))
-        # The server takes bundles, as SlimeVR's does; WiFiUDP drops what passes 1460 bytes
+        # The server takes bundles, as SlimeVR's does
         check("it sends bundles (%d)" % server.bundles, server.bundles > 0)
-        check("no datagram over 1460 bytes (largest %d)" % server.largest, server.largest <= 1460)
+        # WiFiUDP drops what passes its buffer, so an oversized bundle arrives cut short
+        check("no bundle cut short (%d of %d)" % (server.truncated, server.bundles), server.truncated == 0)
         with open(node.log_path, errors="replace") as f:      # UART0, where the core logs
             result["send_failures"] = f.read().count("could not send data")
         total = sum(rot.values())

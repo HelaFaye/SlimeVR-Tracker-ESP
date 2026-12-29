@@ -51,7 +51,7 @@ class Server(threading.Thread):
     supported: PACKET_BUNDLE 100, [len u16][type u32][payload]... after the header), and
     each SensorInfo, acknowledged so the tracker stops re-sending it; sends heartbeats.
     Keeps each sensor's last reported state and counts its rotation packets, bundled or
-    not. Records the largest datagram and how many bundles came."""
+    not. Records the largest datagram, how many bundles came and how many were cut short."""
 
     def __init__(self):
         super().__init__(daemon=True)
@@ -67,6 +67,7 @@ class Server(threading.Thread):
         self.state = {}             # sensor id -> last SensorInfo state
         self.rotations = {}         # sensor id -> RotationData packets
         self.bundles = 0
+        self.truncated = 0          # Bundles whose last packet is cut short
         self.acks = []              # SensorInfo to acknowledge: [id, state]
         self.largest = 0            # Bytes, the largest datagram
 
@@ -96,6 +97,9 @@ class Server(threading.Thread):
                     i = 0
                     while i + 2 <= len(body):
                         n = struct.unpack(">H", body[i:i + 2])[0]
+                        if i + 2 + n > len(body):         # Cut short: the sender dropped the rest
+                            self.truncated += 1
+                            break
                         inner = body[i + 2:i + 2 + n]
                         if len(inner) >= 4:
                             self.packet(struct.unpack(">I", inner[:4])[0], inner[4:])
