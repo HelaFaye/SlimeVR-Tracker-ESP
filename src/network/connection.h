@@ -63,6 +63,12 @@ public:
 	void reset();
 	bool isConnected() const { return m_Connected; }
 
+	// After a send fails (lwIP out of buffers, ENOMEM), sensor data waits, from 2 ms
+	// doubling to 64 ms while sends keep failing: retrying at once only fails again,
+	// and the core logs each failure, on UART0 at 115200 baud ~5 ms a line. Control
+	// packets (handshake, heartbeat, sensor info, feature flags) don't wait.
+	bool isSendingPaused() const;
+
 	// PACKET_ACCEL 4
 	void sendSensorAcceleration(uint8_t sensorId, Vector3 vector);
 
@@ -246,11 +252,7 @@ private:
 	// WiFiUDP's transmit buffer; it drops what doesn't fit
 	static constexpr uint16_t MaxDatagramSize = 1460;
 
-	// After a send fails (lwIP out of buffers, ENOMEM), sending pauses, doubling
-	// from 2 ms to 64 ms while sends keep failing: retrying at once only fails
-	// again, and the core logs each failure, on UART0 at 115200 baud ~5 ms a line
 	bool sendDatagram();
-	bool sendingPaused();
 	unsigned long m_SendPausedAtMillis = 0;
 	uint8_t m_SendPauseMillis = 0;
 	static constexpr uint8_t MinSendPauseMillis = 2;

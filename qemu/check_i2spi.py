@@ -47,10 +47,11 @@ def check(what, ok, detail=""):
 
 
 class Server(threading.Thread):
-    """Answers the handshake and, as SlimeVR's server does, the feature flags (bundles
-    supported: PACKET_BUNDLE 100, [len u16][type u32][payload]... after the header);
-    sends heartbeats; keeps each sensor's last reported state and counts its rotation
-    packets, bundled or not. Records the largest datagram and how many bundles came."""
+    """Answers as SlimeVR's server does: the handshake, the feature flags (bundles
+    supported: PACKET_BUNDLE 100, [len u16][type u32][payload]... after the header), and
+    each SensorInfo, acknowledged so the tracker stops re-sending it; sends heartbeats.
+    Keeps each sensor's last reported state and counts its rotation packets, bundled or
+    not. Records the largest datagram and how many bundles came."""
 
     def __init__(self):
         super().__init__(daemon=True)
@@ -66,12 +67,14 @@ class Server(threading.Thread):
         self.state = {}             # sensor id -> last SensorInfo state
         self.rotations = {}         # sensor id -> RotationData packets
         self.bundles = 0
+        self.acks = []              # SensorInfo to acknowledge: [id, state]
         self.largest = 0            # Bytes, the largest datagram
 
     def packet(self, ptype, body):
         """One packet's type and its payload (after any packet number)"""
         if ptype == SENSOR_INFO and len(body) >= 2:
             self.state[body[0]] = body[1]
+            self.acks.append(body[:2])
         elif ptype == ROTATION_DATA and body:
             self.rotations[body[0]] = self.rotations.get(body[0], 0) + 1
 
@@ -99,6 +102,9 @@ class Server(threading.Thread):
                         i += 2 + n
                 else:
                     self.packet(ptype, body)
+                for ack in self.acks:                   # As the server does: [id][state]
+                    self.sock.sendto(struct.pack(">I", SENSOR_INFO) + ack, addr)
+                self.acks = []
             except socket.timeout:
                 pass
             if self.peer and time.time() - last_beat > 0.5:

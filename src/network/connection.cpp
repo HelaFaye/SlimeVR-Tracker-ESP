@@ -41,7 +41,7 @@ uint8_t* convert_to_chars(T src, uint8_t* target) {
 
 namespace SlimeVR::Network {
 
-bool Connection::sendingPaused() {
+bool Connection::isSendingPaused() const {
 	if (m_SendPauseMillis == 0) {
 		return false;
 	}
@@ -68,10 +68,6 @@ bool Connection::beginPacket() {
 	if (m_IsBundle) {
 		m_BundlePacketPosition = 0;
 		return true;
-	}
-
-	if (sendingPaused()) {
-		return false;
 	}
 
 	int r = m_UDP.beginPacket(m_ServerHost, m_ServerPort);
