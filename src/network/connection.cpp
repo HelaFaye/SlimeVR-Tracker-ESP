@@ -62,7 +62,7 @@ bool Connection::sendDatagram() {
 	}
 	// One send getting through doesn't mean the buffers have room again (a split
 	// bundle's first datagram often does, then the next fails): the pause only
-	// ends after a second without a failure
+	// ends after 100 ms without a failure
 	if (m_SendPauseMillis != 0
 		&& millis() - m_SendPausedAtMillis > SendPauseResetMillis) {
 		m_SendPauseMillis = 0;
@@ -572,17 +572,24 @@ void Connection::updateSensorState(std::vector<std::unique_ptr<Sensor>>& sensors
 }
 
 void Connection::maybeRequestFeatureFlags() {
-	if (m_ServerFeatures.isAvailable() || m_FeatureFlagsRequestAttempts >= 15) {
+	if (m_ServerFeatures.isAvailable()) {
 		return;
 	}
 
-	if (millis() - m_FeatureFlagsRequestTimestamp < 500) {
+	// Every 500 ms at first, then every 5 s: a request or its answer can be lost
+	// while sends fail (out of buffers), and without the flags the tracker never
+	// bundles; a server that doesn't answer them gets one small packet each 5 s
+	constexpr uint8_t fastAttempts = 15;
+	uint32_t interval = m_FeatureFlagsRequestAttempts < fastAttempts ? 500 : 5000;
+	if (millis() - m_FeatureFlagsRequestTimestamp < interval) {
 		return;
 	}
 
 	sendFeatureFlags();
 	m_FeatureFlagsRequestTimestamp = millis();
-	m_FeatureFlagsRequestAttempts++;
+	if (m_FeatureFlagsRequestAttempts < fastAttempts) {
+		m_FeatureFlagsRequestAttempts++;
+	}
 }
 
 bool Connection::isSensorStateUpdated(int i, std::unique_ptr<Sensor>& sensor) {
