@@ -308,9 +308,9 @@ void Connection::sendSensorError(uint8_t sensorId, uint8_t error) {
 }
 
 // PACKET_SENSOR_INFO 15
-bool Connection::sendSensorInfo(Sensor& sensor) {
-	MUST_TRANSFER_BOOL(m_Connected);
-	return sendPacket(
+void Connection::sendSensorInfo(Sensor& sensor) {
+	MUST(m_Connected);
+	MUST(sendPacket(
 		SendPacketType::SensorInfo,
 		SensorInfoPacket{
 			.sensorId = sensor.getSensorId(),
@@ -324,7 +324,7 @@ bool Connection::sendSensorInfo(Sensor& sensor) {
 			.tpsCounterAveragedTps = sensor.m_tpsCounter.getAveragedTPS(),
 			.dataCounterAveragedTps = sensor.m_dataCounter.getAveragedTPS(),
 		}
-	);
+	));
 }
 
 // PACKET_ROTATION_DATA 17
@@ -564,12 +564,9 @@ void Connection::updateSensorState(std::vector<std::unique_ptr<Sensor>>& sensors
 
 	m_LastSensorInfoPacketTimestamp = millis();
 
-	// One packet each for the sensors the server hasn't acknowledged: with many
-	// sensors the burst fills lwIP's buffers, so it stops at the first send that
-	// fails (each failure costs a log line, ~5 ms on UART0) and the rest go next time
 	for (int i = 0; i < (int)sensors.size(); i++) {
-		if (isSensorStateUpdated(i, sensors[i]) && !sendSensorInfo(*sensors[i])) {
-			break;
+		if (isSensorStateUpdated(i, sensors[i])) {
+			sendSensorInfo(*sensors[i]);
 		}
 	}
 }
