@@ -558,9 +558,7 @@ void Connection::returnLastPacket(int len) {
 }
 
 void Connection::updateSensorState(std::vector<std::unique_ptr<Sensor>>& sensors) {
-	// Every second, or 100 ms after a burst stopped short
-	uint32_t interval = m_SensorInfoResumeAt != 0 ? 100 : 1000;
-	if (millis() - m_LastSensorInfoPacketTimestamp <= interval) {
+	if (millis() - m_LastSensorInfoPacketTimestamp <= 1000) {
 		return;
 	}
 
@@ -568,16 +566,9 @@ void Connection::updateSensorState(std::vector<std::unique_ptr<Sensor>>& sensors
 
 	// One packet each for the sensors the server hasn't acknowledged: with many
 	// sensors the burst fills lwIP's buffers, so it stops at the first send that
-	// fails (each failure costs a log line, ~5 ms on UART0), and the next burst
-	// starts from that sensor, 100 ms later, so every sensor gets its turn
-	size_t count = sensors.size();
-	size_t start = m_SensorInfoResumeAt < count ? m_SensorInfoResumeAt : 0;
-	m_SensorInfoResumeAt = 0;
-	for (size_t n = 0; n < count; n++) {
-		size_t i = (start + n) % count;
-		if (isSensorStateUpdated(static_cast<int>(i), sensors[i])
-			&& !sendSensorInfo(*sensors[i])) {
-			m_SensorInfoResumeAt = i == 0 ? count : i;  // count: resume at 0, soon
+	// fails (each failure costs a log line, ~5 ms on UART0) and the rest go next time
+	for (int i = 0; i < (int)sensors.size(); i++) {
+		if (isSensorStateUpdated(i, sensors[i]) && !sendSensorInfo(*sensors[i])) {
 			break;
 		}
 	}
