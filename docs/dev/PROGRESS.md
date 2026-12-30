@@ -4,6 +4,25 @@ Newest first. Each entry says what changed, what was verified, and what is still
 
 ---
 
+## 2026-12-29 — 102.4 Hz gyro option; why newer QEMU runs many sensors slowly
+
+- `-DICM45_GYRO_ODR_102=1` (`icm45base.h`): gyro at 102.4 Hz, the accel's rate. Off by
+  default; with it unset the code is `main`'s.
+- qemu_esp32 patch 0052 (HelaFaye/qemu_esp32#23, merged): the ICM-45686 model follows
+  `GYRO_CONFIG0`/`ACCEL_CONFIG0`; SlimeVR's default codes give the same frames as before.
+- A/B (QEMU 0001-0034 + 0052, `-icount shift=2,sleep=off`, 150 s): 32 sensors 27.0 vs
+  30.6 rotations/s each, 48 11.7 vs 16.3, 64 4.5 vs 10.3. No FIFO full in either. Both
+  pass the tracker check. Emulation only; I2SPI.md §14.2.
+- **Bisected a slowdown on qemu_esp32 master** (32 sensors: 8.7 rotations/s, every FIFO
+  full): 0001-0034 gives 30.5, adding 0035-0039 gives 12, without 0039 still slow. From
+  0035 a UART byte takes its wire time; the firmware logs each failed UDP send
+  (`endPacket(): could not send data: 12`) about once a millisecond, and at 115200 baud
+  that log takes the loop's time. 0035 alone didn't join Wi-Fi, so it isn't isolated.
+  `qemu/QEMU_ESP32` stays at `c5bcec1` (0001-0034) until the sends are fixed (PLAN Phase 6).
+- Next: the failed-send flood; fusion on the second core.
+
+---
+
 ## 2026-12-15 — More FIFO frames a visit: A/B in QEMU; an I2C overflow
 
 - `icm45base.h`: up to 32 frames a visit (was 8), read in transfers of at most 6 frames
