@@ -218,7 +218,7 @@ private:
 	void sendTrackerDiscovery();
 
 	// PACKET_SENSOR_INFO 15
-	void sendSensorInfo(::Sensor& sensor);
+	bool sendSensorInfo(::Sensor& sensor);
 
 	void sendAcknowledgeConfigChange(uint8_t sensorId, SensorToggles configType);
 
