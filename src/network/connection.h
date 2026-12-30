@@ -239,6 +239,8 @@ private:
 		= {};
 	bool m_AckedSensorCalibration[MAX_SENSORS_COUNT] = {false};
 	unsigned long m_LastSensorInfoPacketTimestamp = 0;
+	// Where the last sensor-info burst stopped on a failed send (0: it didn't)
+	size_t m_SensorInfoResumeAt = 0;
 
 	uint8_t m_FeatureFlagsRequestAttempts = 0;
 	unsigned long m_FeatureFlagsRequestTimestamp = millis();
