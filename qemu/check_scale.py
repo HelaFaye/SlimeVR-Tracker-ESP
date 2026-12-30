@@ -87,13 +87,19 @@ def run(n, images, work, server):
         heap = re.findall(r"Free heap after sensors: (\d+) internal \(largest block \d+\), (\d+) PSRAM", log)
         m = FATAL.search(log)
         check("no panic, no reset", m is None, m and m.group(0))
+        # The server takes bundles, as SlimeVR's does
+        check("it sends bundles (%d)" % server.bundles, server.bundles > 0)
+        # WiFiUDP drops what passes its buffer, so an oversized bundle arrives cut short
+        check("no bundle cut short (%d of %d)" % (server.truncated, server.bundles), server.truncated == 0)
+        with open(node.log_path, errors="replace") as f:      # UART0, where the core logs
+            result["send_failures"] = f.read().count("could not send data")
         total = sum(rot.values())
         result.update(configured=got, working=len(ok), streaming=len(streaming),
                       per_sensor_hz=total / n / dt if n else 0, total_hz=total / dt,
                       heap="%s internal, %s PSRAM" % heap[-1] if heap else "?")
         print("     over %(virtual_s).1f virtual s: %(working)d working, %(total_hz).0f rotation packets/s in all, "
               "%(per_sensor_hz).2f per sensor; FIFO backlog up to %(backlog_max)d frames "
-              "(%(backlog_full)d full); free heap %(heap)s" % result)
+              "(%(backlog_full)d full); %(send_failures)d failed UDP sends; free heap %(heap)s" % result)
     finally:
         node.stop()
     return result

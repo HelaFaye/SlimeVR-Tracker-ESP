@@ -115,10 +115,12 @@ confirmed on hardware once Phase 5 can.
 - [x] An option for a lower gyro rate: `-DICM45_GYRO_ODR_102=1` (QEMU 2026-12-29: 64 sensors
       10.3 rotations/s each instead of 4.5; I2SPI.md §14.2). Unproven on hardware, and its
       effect on tracking quality untested.
-- [ ] Failed UDP sends past ~32 sensors (`endPacket(): could not send data: 12`, ENOMEM):
-      the firmware sends faster than lwIP drains, and logs each failure. With qemu_esp32
-      0035+ (UART wire timing) the log holds the loop. Stop the flood (pace or bundle the
-      sends) before moving `qemu/QEMU_ESP32` past 0034.
+- [x] Failed UDP sends past ~32 sensors (`endPacket(): could not send data: 12`, ENOMEM):
+      bundles split at WiFiUDP's 1460 bytes (`main` cut every bundle short past ~32),
+      sensor data pauses 2-16 ms after a failed send, feature flags asked until answered
+      (PROGRESS 2026-12-30). The flood is smaller, not gone: past ~48 sensors the
+      emulated loop is marginal and a sensor can still time out. Moving
+      `qemu/QEMU_ESP32` past 0034 is now possible but slows the many-sensor numbers.
 - [x] Rerun the scale measurements with `-icount ...,sleep=off` (32/48/64 match the
       `sleep=on` table within a frame or two) (qemu_esp32's
       AGENTS.md: with `sleep=on` idle virtual time follows the host clock).

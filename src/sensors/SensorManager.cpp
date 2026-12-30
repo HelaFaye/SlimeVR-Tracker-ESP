@@ -130,6 +130,11 @@ void SensorManager::update() {
 		return;
 	}
 
+	// The last send failed (out of buffers): the data waits rather than fail again
+	if (networkConnection.isSendingPaused()) {
+		return;
+	}
+
 #ifndef PACKET_BUNDLING
 	static_assert(false, "PACKET_BUNDLING not set");
 #endif

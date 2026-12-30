@@ -41,6 +41,35 @@ uint8_t* convert_to_chars(T src, uint8_t* target) {
 
 namespace SlimeVR::Network {
 
+bool Connection::isSendingPaused() const {
+	if (m_SendPauseMillis == 0) {
+		return false;
+	}
+	return millis() - m_SendPausedAtMillis < m_SendPauseMillis;
+}
+
+bool Connection::sendDatagram() {
+	int r = m_UDP.endPacket();
+	if (r == 0) {
+		// This is usually just `ERR_ABRT` but the UDP client doesn't expose
+		// the full error code to us, so we just have to live with it.
+		m_SendPausedAtMillis = millis();
+		m_SendPauseMillis
+			= m_SendPauseMillis == 0
+				? MinSendPauseMillis
+				: std::min<uint16_t>(m_SendPauseMillis * 2, MaxSendPauseMillis);
+		return false;
+	}
+	// One send getting through doesn't mean the buffers have room again (a split
+	// bundle's first datagram often does, then the next fails): the pause only
+	// ends after 100 ms without a failure
+	if (m_SendPauseMillis != 0
+		&& millis() - m_SendPausedAtMillis > SendPauseResetMillis) {
+		m_SendPauseMillis = 0;
+	}
+	return true;
+}
+
 bool Connection::beginPacket() {
 	if (m_IsBundle) {
 		m_BundlePacketPosition = 0;
@@ -66,27 +95,40 @@ bool Connection::endPacket() {
 
 		m_IsBundle = false;
 
+		// [length u16][packet]; a datagram holds what fits, and the rest goes in
+		// the next bundle (each a datagram with its own type and packet number)
+		if (m_BundlePacketInnerCount > 0
+			&& m_BundleDatagramSize + sizeof(uint16_t) + innerPacketSize
+				   > MaxDatagramSize) {
+			bool sent = sendDatagram();
+			m_BundlePacketInnerCount = 0;
+			if (!sent || m_UDP.beginPacket(m_ServerHost, m_ServerPort) == 0) {
+				m_IsBundle = true;
+				m_BundlePacketPosition = 0;
+				m_BundleDatagramSize = MaxDatagramSize;  // Drop the rest of the round
+				return false;
+			}
+		}
+		if (m_BundleDatagramSize >= MaxDatagramSize) {
+			m_IsBundle = true;
+			return false;
+		}
+
 		if (m_BundlePacketInnerCount == 0) {
 			sendPacketType(SendPacketType::Bundle);
 			sendPacketNumber();
+			m_BundleDatagramSize = sizeof(uint32_t) + sizeof(uint64_t);
 		}
 		sendShort(innerPacketSize);
 		sendBytes(m_Packet, innerPacketSize);
+		m_BundleDatagramSize += sizeof(uint16_t) + innerPacketSize;
 
 		m_BundlePacketInnerCount++;
 		m_IsBundle = true;
 		return true;
 	}
 
-	int r = m_UDP.endPacket();
-	if (r == 0) {
-		// This is usually just `ERR_ABRT` but the UDP client doesn't expose
-		// the full error code to us, so we just have to live with it.
-
-		// m_Logger.warn("UDP endPacket() failed");
-	}
-
-	return r > 0;
+	return sendDatagram();
 }
 
 bool Connection::beginBundle() {
@@ -97,6 +139,7 @@ bool Connection::beginBundle() {
 
 	m_IsBundle = true;
 	m_BundlePacketInnerCount = 0;
+	m_BundleDatagramSize = 0;
 	return true;
 }
 
@@ -529,17 +572,24 @@ void Connection::updateSensorState(std::vector<std::unique_ptr<Sensor>>& sensors
 }
 
 void Connection::maybeRequestFeatureFlags() {
-	if (m_ServerFeatures.isAvailable() || m_FeatureFlagsRequestAttempts >= 15) {
+	if (m_ServerFeatures.isAvailable()) {
 		return;
 	}
 
-	if (millis() - m_FeatureFlagsRequestTimestamp < 500) {
+	// Every 500 ms at first, then every 5 s: a request or its answer can be lost
+	// while sends fail (out of buffers), and without the flags the tracker never
+	// bundles; a server that doesn't answer them gets one small packet each 5 s
+	constexpr uint8_t fastAttempts = 15;
+	uint32_t interval = m_FeatureFlagsRequestAttempts < fastAttempts ? 500 : 5000;
+	if (millis() - m_FeatureFlagsRequestTimestamp < interval) {
 		return;
 	}
 
 	sendFeatureFlags();
 	m_FeatureFlagsRequestTimestamp = millis();
-	m_FeatureFlagsRequestAttempts++;
+	if (m_FeatureFlagsRequestAttempts < fastAttempts) {
+		m_FeatureFlagsRequestAttempts++;
+	}
 }
 
 bool Connection::isSensorStateUpdated(int i, std::unique_ptr<Sensor>& sensor) {

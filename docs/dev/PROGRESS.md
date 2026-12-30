@@ -4,6 +4,39 @@ Newest first. Each entry says what changed, what was verified, and what is still
 
 ---
 
+## 2026-12-30 — UDP send flood: bundles split, sends paused after a failure
+
+- **Bundles cut short on `main`.** WiFiUDP's transmit buffer is 1460 bytes and it drops
+  what doesn't fit. A bundle carries ~44 bytes a sensor (rotation and acceleration), so
+  past ~32 sensors every bundle lost its tail: in QEMU at 48 sensors 188 of 188 bundles
+  arrived cut short, at 64 all 24. Now a bundle that would pass 1460 bytes is sent as
+  several, each a complete bundle with its own packet number (`Connection::endPacket()`).
+- **Failed sends pause the sensor data**, 2 ms doubling to 16 ms, cleared after 100 ms
+  without a failure; control packets (handshake, heartbeat, sensor info, feature flags)
+  don't wait. Each failure is a core log line on UART0, ~5 ms at 115200 baud.
+- **Feature flags are asked until answered** (every 500 ms for 15 tries, then every 5 s):
+  with the old cap of 15, a run whose requests were all lost never bundled.
+- **The scale check's stand-in server answers as SlimeVR's does** (feature flags, SensorInfo
+  acks, bundles), and the check fails on a bundle cut short.
+- Measured on a development laptop (Linux, 16 cores), QEMU qemu_esp32 `cbc3b45` (0001-0052,
+  UART wire timing included), `-icount shift=2,sleep=off`, 150 s, rotations/s per sensor:
+
+  | Sensors | `main` (1 run) | this change (3 runs) |
+  |---:|---|---|
+  | 32 | 83.7 | 85.0, 75.0, 72.4 |
+  | 48 | 19.1, every bundle cut short | 26.9, 13.9, 19.9 |
+  | 64 | 3.0, every bundle cut short, 63 of 64 | 4.7 (3 timed out), 3.2, 2.6 (63 of 64, no bundles in the window) |
+
+  Runs vary a lot (the network to the stand-in runs on host time). The rate is about
+  `main`'s; what changes is that nothing is dropped. Emulation only.
+- Tried and reverted: stopping the sensor-info burst at its first failed send (the server
+  then heard from 4 of 48), and resuming it every 100 ms (32 sensors fell to 18.9).
+- A pause held up to 1 s (64 ms cap) also cost far more than it saved (32 sensors: 24.6).
+- Next: fusion on the second core; the sensor-info burst at boot (64 packets at once)
+  still loses some, which the server's acks recover from within seconds.
+
+---
+
 ## 2026-12-29 — 102.4 Hz gyro option; why newer QEMU runs many sensors slowly
 
 - `-DICM45_GYRO_ODR_102=1` (`icm45base.h`): gyro at 102.4 Hz, the accel's rate. Off by

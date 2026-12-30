@@ -32,7 +32,7 @@ from boards import boot, link  # noqa: E402
 
 FATAL = re.compile(r"Guru Meditation|abort\(\) was called|Backtrace:|Task watchdog|rst:0xc")
 SERVER_PORT = 6969
-SENSOR_INFO, ROTATION_DATA = 15, 17
+SENSOR_INFO, ROTATION_DATA, FEATURE_FLAGS, BUNDLE = 15, 17, 22, 100
 SENSOR_OK, SENSOR_ERROR = 1, 2
 STROBE, STROBE_RIGHT, DIRECT_CS = 10, 6, 7      # The configs' pins (i2spi/*.json)
 fails = 0
@@ -47,8 +47,11 @@ def check(what, ok, detail=""):
 
 
 class Server(threading.Thread):
-    """Answers the handshake, sends heartbeats; keeps each sensor's last reported state
-    and counts its rotation packets."""
+    """Answers as SlimeVR's server does: the handshake, the feature flags (bundles
+    supported: PACKET_BUNDLE 100, [len u16][type u32][payload]... after the header), and
+    each SensorInfo, acknowledged so the tracker stops re-sending it; sends heartbeats.
+    Keeps each sensor's last reported state and counts its rotation packets, bundled or
+    not. Records the largest datagram, how many bundles came and how many were cut short."""
 
     def __init__(self):
         super().__init__(daemon=True)
@@ -63,21 +66,49 @@ class Server(threading.Thread):
         self.peer = None
         self.state = {}             # sensor id -> last SensorInfo state
         self.rotations = {}         # sensor id -> RotationData packets
+        self.bundles = 0
+        self.truncated = 0          # Bundles whose last packet is cut short
+        self.acks = []              # SensorInfo to acknowledge: [id, state]
+        self.largest = 0            # Bytes, the largest datagram
+
+    def packet(self, ptype, body):
+        """One packet's type and its payload (after any packet number)"""
+        if ptype == SENSOR_INFO and len(body) >= 2:
+            self.state[body[0]] = body[1]
+            self.acks.append(body[:2])
+        elif ptype == ROTATION_DATA and body:
+            self.rotations[body[0]] = self.rotations.get(body[0], 0) + 1
 
     def run(self):
         last_beat = 0
         while self.running:
             try:
-                data, addr = self.sock.recvfrom(2048)
+                data, addr = self.sock.recvfrom(4096)
+                self.largest = max(self.largest, len(data))
                 ptype = struct.unpack(">I", data[:4])[0] if len(data) >= 4 else -1
                 body = data[12:]
                 if ptype == 3:
                     self.peer = addr
                     self.sock.sendto(b"\x03Hey OVR =D 5", addr)
-                elif ptype == SENSOR_INFO and len(body) >= 2:
-                    self.state[body[0]] = body[1]
-                elif ptype == ROTATION_DATA and body:
-                    self.rotations[body[0]] = self.rotations.get(body[0], 0) + 1
+                elif ptype == FEATURE_FLAGS:            # Ours: bit 0, bundles
+                    self.sock.sendto(struct.pack(">I", FEATURE_FLAGS) + bytes(8) + b"\x01", addr)
+                elif ptype == BUNDLE:
+                    self.bundles += 1
+                    i = 0
+                    while i + 2 <= len(body):
+                        n = struct.unpack(">H", body[i:i + 2])[0]
+                        if i + 2 + n > len(body):         # Cut short: the sender dropped the rest
+                            self.truncated += 1
+                            break
+                        inner = body[i + 2:i + 2 + n]
+                        if len(inner) >= 4:
+                            self.packet(struct.unpack(">I", inner[:4])[0], inner[4:])
+                        i += 2 + n
+                else:
+                    self.packet(ptype, body)
+                for ack in self.acks:                   # As the server does: [id][state]
+                    self.sock.sendto(struct.pack(">I", SENSOR_INFO) + ack, addr)
+                self.acks = []
             except socket.timeout:
                 pass
             if self.peer and time.time() - last_beat > 0.5:
