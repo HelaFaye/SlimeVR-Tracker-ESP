@@ -741,8 +741,8 @@ the rate that suffers.
 These are emulation results, not hardware facts. `-icount shift=2` charges 4 ns per
 instruction (about 250 MIPS); the S3's real rate per instruction varies, and QEMU doesn't
 model cache misses or PSRAM latency (past 16 sensors their state lives in PSRAM), so a
-real board may land lower. The stand-in server doesn't take bundled packets, as the real
-one does. QEMU: HelaFaye/qemu_esp32 `c5bcec1` (patches 0001-0034); firmware: this
+real board may land lower. The stand-in server then didn't take bundled packets; since
+2026-12-30 it does, as the real one does (PROGRESS 2026-12-30). QEMU: HelaFaye/qemu_esp32 `c5bcec1` (patches 0001-0034); firmware: this
 repository with the scale changes; command: `qemu/s3.sh` with `S3_CHECKS=scale`.
 
 **Reading more frames a visit trades rotation rate for no lost samples** (QEMU,

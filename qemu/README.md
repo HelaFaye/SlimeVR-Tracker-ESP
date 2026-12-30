@@ -50,7 +50,14 @@ change against this firmware) without touching the pin, set `QEMU_ESP32=/path/to
   how many sensors one tracker carries. N ICM-45686s on full chains (`scale.py` lays them
   out, 240 to a chain), run under `-icount` so rates mean something: every sensor found,
   reporting and streaming, its rotation rate, and its FIFO backlog. In emulation about 32 keep up at
-  full rate (`docs/I2SPI.md` §14.2, not yet confirmed on hardware); up to 255 work.
+  full rate (`docs/I2SPI.md` §14.2, not yet confirmed on hardware); up to 255 work. It
+  also checks that bundles arrive and none is cut short (WiFiUDP drops what passes its
+  1460-byte buffer), and counts the failed UDP sends the core logs on UART0.
+
+The two stand-in servers differ on purpose. `check_tracker.py`'s answers the handshake
+only, so the tracker takes the path for a server without feature flags (no bundles).
+`check_i2spi.py`'s, which `check_scale.py` uses too, answers as SlimeVR's server does: the
+feature flags (bundles supported), each SensorInfo acknowledged, bundles unpacked.
 - `check_i2spi.py`: the same build with its IMUs on I2SPI chains, one image per board
   configuration in `qemu/i2spi/` (through `SLIMEVR_OVERRIDE_DEFAULTS`):
 
